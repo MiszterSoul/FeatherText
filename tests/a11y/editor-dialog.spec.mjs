@@ -114,3 +114,40 @@ for (const profile of PROFILES) {
     await expectNoDocumentViolations(page, AxeBuilder);
   });
 }
+
+test("find and replace keeps keyboard focus and announces the current result", async ({
+  page,
+}) => {
+  await mountAccessibleEditor(page, PROFILES[0].viewport, ["bold"]);
+  const surface = page.getByRole("textbox", {
+    name: "Accessible article editor",
+  });
+  await surface.fill("one and one");
+  await surface.press("Control+f");
+  const dialog = page.getByRole("dialog", { name: "Find and replace" });
+  const input = dialog.getByLabel("Find", { exact: true });
+  const close = dialog.getByRole("button", { name: "Close" });
+  const count = dialog.getByRole("status");
+
+  await expect(input).toBeFocused();
+  await input.fill("one");
+  await expect(input).toBeFocused();
+  await expect(count).toHaveText("1 / 2");
+  await input.press("Enter");
+  await expect(count).toHaveText("2 / 2");
+  await input.press("Shift+Enter");
+  await expect(count).toHaveText("1 / 2");
+  await input.press("Shift+Tab");
+  await expect(close).toBeFocused();
+  await close.press("Tab");
+  await expect(input).toBeFocused();
+
+  await dialog.getByLabel("Replace with").fill("two");
+  await dialog.getByRole("button", { name: "Replace all" }).click();
+  await expect(count).toHaveText("0 / 0");
+  await expect(input).toBeFocused();
+  await input.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(surface).toBeFocused();
+  await expect(surface).toHaveText("two and two");
+});

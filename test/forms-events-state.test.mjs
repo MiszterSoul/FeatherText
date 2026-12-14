@@ -37,6 +37,60 @@ test("original form control stays synchronized and native form reset restores in
   }
 });
 
+test("a cancelled form reset preserves content and undo history", async () => {
+  const fixture = installDom(
+    '<form id="form"><textarea id="editor">initial</textarea></form>',
+  );
+  try {
+    const form = fixture.document.getElementById("form");
+    const editor = new FeatherText("#editor");
+    const resets = [];
+    editor.on("reset", ({ html }) => resets.push(html));
+    editor.setHTML("edited");
+    form.addEventListener("reset", (event) => event.preventDefault(), {
+      once: true,
+    });
+
+    form.reset();
+    await wait(5);
+    assert.equal(editor.getHTML(), "edited");
+    assert.deepEqual(editor.history, ["initial", "edited"]);
+    assert.deepEqual(resets, []);
+
+    form.reset();
+    form.addEventListener("reset", (event) => event.preventDefault(), {
+      once: true,
+    });
+    form.reset();
+    await wait(5);
+    assert.equal(editor.getHTML(), "initial");
+    assert.deepEqual(editor.history, ["initial"]);
+    assert.deepEqual(resets, ["initial"]);
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("changing content back to its pre-reset value still emits change", async () => {
+  const fixture = installDom(
+    '<form id="form"><textarea id="editor">initial</textarea></form>',
+  );
+  try {
+    const editor = new FeatherText("#editor");
+    const changes = [];
+    editor.on("change", ({ html }) => changes.push(html));
+    editor.setHTML("edited");
+    fixture.document.getElementById("form").reset();
+    await wait(5);
+    editor.setHTML("edited");
+    assert.deepEqual(changes, ["edited", "edited"]);
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test("user mutations dispatch input on the original control", () => {
   const fixture = installDom('<textarea id="editor">text</textarea>');
   try {

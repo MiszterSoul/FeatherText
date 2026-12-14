@@ -25,7 +25,6 @@ function fixtureDocument({ body, dir, lang, title }) {
   </head>
   <body>
     ${body}
-    <script>delete globalThis.FeatherText;</script>
     <script src="${BUILT_SCRIPT}"></script>
   </body>
 </html>`;
@@ -40,13 +39,14 @@ export async function loadBuiltFixture(
     title = "FeatherText Playwright fixture",
   } = {},
 ) {
-  // Establish the configured server origin and wait for its generated build once
-  // before replacing the document with an isolated host fixture.
-  await page.goto("/", { waitUntil: "load" });
-  await page.waitForFunction(() => typeof globalThis.FeatherText === "function");
-  await page.setContent(fixtureDocument({ body, dir, lang, title }), {
-    waitUntil: "load",
-  });
+  // A fresh document keeps the demo's CSP and inherited styles out of the
+  // standalone host. The generated editor script and CSS still use the server.
+  const path = "/editor-fixture.html";
+  await page.route(path, (route) => route.fulfill({
+    contentType: "text/html",
+    body: fixtureDocument({ body, dir, lang, title }),
+  }), { times: 1 });
+  await page.goto(path, { waitUntil: "load" });
   await page.waitForFunction(() => typeof globalThis.FeatherText === "function");
   await page.waitForFunction(
     (stylesheet) =>

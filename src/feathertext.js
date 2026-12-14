@@ -11,6 +11,8 @@ import {
   SUPPORT_URL,
   themes,
 } from "./config.js";
+import { clearRangeColor, styleRange } from "./inline-style.js";
+import { highlightSourceText } from "./source-highlight.js";
 import { iconMarkup } from "./icons.js";
 import { translate } from "./i18n.js";
 import { buttons, CommandManager } from "./commands.js";
@@ -125,7 +127,6 @@ export default class FeatherText {
     this._countDebounceTimer = null;
     this._sourceRefreshHandle = null;
     this._sourceLineCount = 0;
-    this._forceSourceGutterRefresh = false;
     this._resetTimer = null;
     this._destroyed = false;
     this._lastNotifiedValue = null;
@@ -281,6 +282,13 @@ export default class FeatherText {
       "aria-label",
       this.localizedConfigText("sourceAriaLabel", "editor.sourceAriaLabel"),
     );
+    const description = this.element.getAttribute("aria-describedby");
+    if (description) {
+      this.editor.setAttribute("aria-describedby", description);
+      this.source.setAttribute("aria-describedby", description);
+    }
+    this.source.spellcheck = false;
+    this.source.setAttribute("autocapitalize", "off");
     this.sourcePane.append(this.sourceGutter, this.codeOverlay, this.source);
     this.sourceWrap.appendChild(this.sourcePane);
     this.wrapper.appendChild(this.sourceWrap);
@@ -327,49 +335,31 @@ export default class FeatherText {
     bar.setAttribute("role", "toolbar");
     bar.setAttribute("aria-label", this.t("toolbar.label"));
 
+    this.toggleControls = [];
     let group = null;
-    let awaiting = { fore: false, back: false };
-    const ensure = () => {
+    for (const item of this.config.toolbar) {
+      if (item === "|") {
+        group = null;
+        continue;
+      }
+      let control;
+      if (item === "format") control = this.createHeadingDropdown();
+      else if (item === "fontname") control = this.createFontDropdown();
+      else if (item === "fontsize") control = this.createFontSizeDropdown();
+      else if (item === "forecolor") control = this.createColorPicker("fore");
+      else if (item === "backcolor") control = this.createColorPicker("back");
+      else if (Object.hasOwn(buttons, item)) control = this.createToolbarButton(item);
+      else continue;
       if (!group) {
         group = this.document.createElement("div");
         group.className = "feather-group";
         bar.appendChild(group);
       }
-    };
-    const flush = () => {
-      if (!awaiting.fore && !awaiting.back) return;
-      ensure();
-      if (awaiting.fore) group.appendChild(this.createColorPicker("fore"));
-      if (awaiting.back) group.appendChild(this.createColorPicker("back"));
-      awaiting = { fore: false, back: false };
-    };
-
-    for (const item of this.config.toolbar || []) {
-      if (item === "|") {
-        flush();
-        group = null;
-      } else if (item === "format") {
-        flush();
-        ensure();
-        group.appendChild(this.createHeadingDropdown());
-      } else if (item === "fontname") {
-        flush();
-        ensure();
-        group.appendChild(this.createFontDropdown());
-      } else if (item === "fontsize") {
-        flush();
-        ensure();
-        group.appendChild(this.createFontSizeDropdown());
-      } else if (item === "forecolor") awaiting.fore = true;
-      else if (item === "backcolor") awaiting.back = true;
-      else if (buttons[item]) {
-        flush();
-        ensure();
-        const control = this.createToolbarButton(item);
-        if (control) group.appendChild(control);
-      }
+      if (["bold", "italic", "underline", "strikethrough", "ul", "ol",
+        "alignleft", "aligncenter", "alignright", "alignjustify", "fullscreen", "source"].includes(item))
+        this.toggleControls.push(control);
+      group.appendChild(control);
     }
-    flush();
     return bar;
   }
 
@@ -517,6 +507,12 @@ export default class FeatherText {
     wrapper.dataset.featherTooltip = label;
     const select = this.document.createElement("select");
     select.setAttribute("aria-label", label);
+    const placeholder = this.document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = label;
+    placeholder.disabled = true;
+    placeholder.selected = true;
+    select.appendChild(placeholder);
     for (const value of values || []) {
       const option = this.document.createElement("option");
       option.value = value;
@@ -527,8 +523,8 @@ export default class FeatherText {
     select.addEventListener("mousedown", () => this.saveSelection());
     select.addEventListener("change", () => {
       this.restoreSelection();
-      this.applyInlineStyle(property, select.value);
-      this.commitMutation(`format:${property}`, { nativeInput: true });
+      if (this.applyInlineStyle(property, select.value))
+        this.commitMutation(`format:${property}`, { nativeInput: true });
       this.editor.focus();
     });
     wrapper.appendChild(select);
@@ -538,10 +534,10 @@ export default class FeatherText {
   createColorPicker(kind) {
     const wrapper = this.document.createElement("div");
     wrapper.className = "feather-color";
-    wrapper.dataset.featherTooltip =
-      kind === "fore"
-        ? this.t("format.textColor")
-        : this.t("format.backgroundColor");
+    const label = this.t(kind === "fore" ? "format.textColor" : "format.backgroundColor");
+    const clearLabel = this.t(
+      kind === "fore" ? "format.clearTextColor" : "format.clearBackgroundColor",
+    );
     const input = this.document.createElement("input");
     input.type = "color";
     input.value = kind === "fore" ? "#000000" : "#ffff00";
@@ -550,58 +546,44 @@ export default class FeatherText {
     const trigger = this.document.createElement("button");
     trigger.type = "button";
     trigger.className = "feather-color-trigger";
-    trigger.setAttribute(
-      "aria-label",
-      kind === "fore"
-        ? this.t("format.textColor")
-        : this.t("format.backgroundColor"),
-    );
+    trigger.setAttribute("aria-label", label);
+    trigger.dataset.featherTooltip = label;
     trigger.setAttribute("aria-haspopup", "dialog");
+    trigger.innerHTML = iconMarkup[`${kind}color`];
     const swatch = this.document.createElement("span");
     swatch.className = "feather-swatch";
-    const swatchInner = this.document.createElement("span");
-    swatchInner.className = "feather-swatch-i";
-    swatch.appendChild(swatchInner);
-    const updateSwatch = () => {
-      swatchInner.style.background = input.value;
-    };
-    updateSwatch();
+    swatch.style.backgroundColor = input.value;
+    trigger.appendChild(swatch);
     trigger.addEventListener("pointerdown", () => this.saveSelection());
-    trigger.addEventListener("mousedown", () => this.saveSelection());
     trigger.addEventListener("click", (event) => {
       event.preventDefault();
       input.click();
     });
     input.addEventListener("change", () => {
+      if (this.isMutationBlocked() || this.isSource) return;
       this.restoreSelection();
-      this.applyInlineStyle(
-        kind === "fore" ? "color" : "backgroundColor",
-        input.value,
-      );
-      this.commitMutation(`format:${kind}color`, { nativeInput: true });
+      if (this.applyInlineStyle(kind === "fore" ? "color" : "backgroundColor", input.value))
+        this.commitMutation(`format:${kind}color`, { nativeInput: true });
       this.editor.focus();
-      updateSwatch();
+      swatch.style.backgroundColor = input.value;
     });
-    trigger.appendChild(swatch);
     wrapper.append(input, trigger);
 
     const clear = this.document.createElement("button");
     clear.type = "button";
     clear.className = "feather-clear-color";
-    clear.dataset.featherTooltip = this.t("format.clearColor");
-    clear.setAttribute(
-      "aria-label",
-      kind === "fore"
-        ? this.t("format.clearTextColor")
-        : this.t("format.clearBackgroundColor"),
-    );
-    clear.textContent = "×";
-    clear.addEventListener("mousedown", () => this.saveSelection());
+    clear.dataset.featherTooltip = clearLabel;
+    clear.setAttribute("aria-label", clearLabel);
+    clear.innerHTML = iconMarkup.clearColor;
+    clear.addEventListener("mousedown", (event) => {
+      event.preventDefault();
+      this.saveSelection();
+    });
     clear.addEventListener("click", (event) => {
       event.preventDefault();
       this.restoreSelection();
-      this.clearColor(kind);
-      this.commitMutation(`format:clear-${kind}color`, { nativeInput: true });
+      if (this.clearColor(kind))
+        this.commitMutation(`format:clear-${kind}color`, { nativeInput: true });
       this.editor.focus();
     });
     wrapper.appendChild(clear);
@@ -609,6 +591,7 @@ export default class FeatherText {
   }
 
   rebuildToolbar() {
+    this.hideTooltip();
     const replacement = this.buildToolbar();
     this.toolbar.replaceWith(replacement);
     this.toolbar = replacement;
@@ -635,7 +618,7 @@ export default class FeatherText {
       !this.dialogs?.active &&
       !["undo", "redo", "source", "fullscreen", "copy", "paste"].includes(name)
     )
-      this.editor.focus();
+      this.activeSurface().focus();
     return result;
   }
 
@@ -676,6 +659,9 @@ export default class FeatherText {
     this.addManagedListener(this.wrapper, "focusout", (event) =>
       this.handleTooltipFocus(event.target, false, event.relatedTarget),
     );
+    this.addManagedListener(this.wrapper, "scroll", () => this.hideTooltip(), true);
+    this.addManagedListener(this.window, "scroll", () => this.hideTooltip());
+    this.addManagedListener(this.window, "resize", () => this.hideTooltip());
     this.addManagedListener(this.wrapper, "mouseleave", () =>
       this.hideTooltip(),
     );
@@ -720,6 +706,9 @@ export default class FeatherText {
         this.updateToolbarState();
     });
 
+    this.addManagedListener(this.source, "beforeinput", (event) =>
+      this.handleBeforeInput(event),
+    );
     this.addManagedListener(this.source, "input", () =>
       this.handleSurfaceInput("source-typing"),
     );
@@ -755,18 +744,28 @@ export default class FeatherText {
       this.highlightSource();
     });
 
-    const form = this.element.form || this.element.closest?.("form");
+    const form =
+      "form" in this.element
+        ? this.element.form
+        : this.element.closest?.("form");
     if (form) {
       this.form = form;
-      this.addManagedListener(form, "reset", () => {
-        if (this._resetTimer) clearTimeout(this._resetTimer);
+      const pendingResets = [];
+      this.addManagedListener(form, "reset", (event) => {
+        if (event.target !== form) return;
+        pendingResets.push(event);
+        if (this._resetTimer) return;
         this._resetTimer = setTimeout(() => {
           this._resetTimer = null;
+          const didReset = pendingResets.some((reset) => !reset.defaultPrevented);
+          pendingResets.length = 0;
+          if (!didReset) return;
           const resetValue = this.readOriginalValue();
           this.setContent(resetValue, { history: false, notify: false });
+          const html = this.getHTML();
           this.transactionHistory.reset("form-reset");
           this.autosaveManager?.schedule();
-          this.emit("reset", { html: resetValue });
+          this.emit("reset", { html });
         }, 0);
       });
     }
@@ -790,7 +789,15 @@ export default class FeatherText {
       event.preventDefault();
       return;
     }
+    if (event.inputType === "historyUndo" || event.inputType === "historyRedo") {
+      if (!event.cancelable) return;
+      event.preventDefault();
+      if (event.inputType === "historyUndo") this.undo();
+      else this.redo();
+      return;
+    }
     if (
+      this.isSource ||
       this.config.maxLength === null ||
       this.config.maxLength === undefined ||
       this.config.maxLength === ""
@@ -816,7 +823,7 @@ export default class FeatherText {
     this.scheduleCountsUpdate();
     this.transactionHistory.schedule(label);
     this.notifyChange(label);
-    if (this.isSource) this.scheduleSourceRefresh(true);
+    if (this.isSource) this.scheduleSourceRefresh();
   }
 
   handleEditorKeydown(event) {
@@ -1055,7 +1062,7 @@ export default class FeatherText {
     this.source.value = entry.value;
     this.syncOriginal(entry.value);
     this.flushCountsUpdate();
-    this.scheduleSourceRefresh(true);
+    this.scheduleSourceRefresh();
     const surface = this.activeSurface();
     if (this.wrapper.contains(this.document.activeElement)) surface.focus();
     this.selectionManager.restore(entry.selection, this.isSource);
@@ -1072,12 +1079,12 @@ export default class FeatherText {
   }
 
   undo() {
-    this.transactionHistory.undo();
+    if (!this.isMutationBlocked()) this.transactionHistory.undo();
     return this;
   }
 
   redo() {
-    this.transactionHistory.redo();
+    if (!this.isMutationBlocked()) this.transactionHistory.redo();
     return this;
   }
 
@@ -1086,23 +1093,56 @@ export default class FeatherText {
     return this;
   }
 
+  captureInsertionPoint() {
+    const sourceMode = this.isSource;
+    const selection = this.window.getSelection?.();
+    const sourceSelection = sourceMode ? this.selectionManager.capture(true) : null;
+    const currentRange = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    const savedRange = currentRange &&
+      this.selectionManager.contains(currentRange.commonAncestorContainer)
+      ? currentRange.cloneRange()
+      : null;
+    return () => {
+      if (this._destroyed || this.isMutationBlocked() || this.isSource !== sourceMode)
+        return false;
+      if (sourceMode) return this.selectionManager.restore(sourceSelection, true);
+      if (selection) {
+        let range = savedRange;
+        if (!range || !this.selectionManager.contains(range.commonAncestorContainer)) {
+          range = this.document.createRange();
+          range.selectNodeContents(this.editor);
+          range.collapse(false);
+        }
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+      return true;
+    };
+  }
+
   insertLink(url, text) {
     if (this.isMutationBlocked()) return false;
     if (typeof url === "string") return this.applyLink(url, text);
 
-    this.saveSelection();
+    const restorePoint = this.captureInsertionPoint();
     const selection = this.window.getSelection?.();
-    const anchor = this.selectedAnchor();
-    const selectedText = selection?.toString?.().trim() || "";
+    const anchor = this.isSource ? null : this.selectedAnchor();
+    const selectedText = this.isSource
+      ? this.source.value.slice(this.source.selectionStart, this.source.selectionEnd)
+      : this.selectionManager.contains(selection?.anchorNode) &&
+          this.selectionManager.contains(selection?.focusNode)
+        ? selection.toString()
+        : "";
     const current = anchor?.getAttribute("href") || "";
     const prefill =
       current ||
-      (/^[\w.-]+\.[a-z]{2,}(?:\/\S*)?$/i.test(selectedText)
-        ? `https://${selectedText}`
+      (/^[\w.-]+\.[a-z]{2,}(?:\/\S*)?$/i.test(selectedText.trim())
+        ? `https://${selectedText.trim()}`
         : "https://");
     return this.dialogs.open({
       title: anchor ? this.t("link.editTitle") : this.t("link.insertTitle"),
       confirmLabel: anchor ? this.t("common.update") : this.t("common.insert"),
+      mutating: true,
       initialField: "url",
       fields: [
         {
@@ -1118,9 +1158,11 @@ export default class FeatherText {
           : []),
       ],
       onConfirm: ({ url: enteredUrl, text: enteredText }) => {
-        this.restoreSelection();
+        if (!restorePoint()) return false;
         if (anchor && !String(enteredUrl).trim()) {
-          this.commandManager.execute("unlink", null, { label: "link:remove" });
+          if (!this.editor.contains(anchor)) return false;
+          anchor.replaceWith(...anchor.childNodes);
+          this.commitMutation("link:remove", { nativeInput: true });
           return true;
         }
         if (!this.applyLink(enteredUrl, enteredText, anchor))
@@ -1135,11 +1177,23 @@ export default class FeatherText {
   selectedAnchor() {
     const selection = this.window.getSelection?.();
     if (!selection?.rangeCount) return null;
-    return closestElement(
-      selection.anchorNode || selection.focusNode,
-      "a",
+    const node = selection.anchorNode || selection.focusNode;
+    return this.selectionManager.contains(node)
+      ? closestElement(node, "a", this.editor)
+      : null;
+  }
+
+  applySourceMutation(label) {
+    replaceElementHTML(
       this.editor,
+      this.renderSourceToHTML(this.source.value),
+      { document: this.document },
     );
+    if (this.isSource) this.sourceMutated(label);
+    else {
+      this.source.value = this.editor.innerHTML;
+      this.commitMutation(label, { nativeInput: true });
+    }
   }
 
   insertMarkup(markup, label) {
@@ -1150,12 +1204,7 @@ export default class FeatherText {
         this.source.selectionEnd,
         "end",
       );
-      replaceElementHTML(
-        this.editor,
-        this.renderSourceToHTML(this.source.value),
-        { document: this.document },
-      );
-      this.sourceMutated(label);
+      this.applySourceMutation(label);
       return true;
     }
     const selection = this.window.getSelection?.();
@@ -1196,7 +1245,8 @@ export default class FeatherText {
       );
       return this;
     }
-    if (existingAnchor?.isConnected) {
+    if (existingAnchor) {
+      if (!this.editor.contains(existingAnchor)) return false;
       existingAnchor.setAttribute("href", safe);
       existingAnchor.setAttribute("target", "_blank");
       existingAnchor.setAttribute("rel", "noopener noreferrer");
@@ -1205,7 +1255,10 @@ export default class FeatherText {
     }
 
     const selection = this.window.getSelection?.();
-    const selectedText = selection?.toString?.() || "";
+    const selectedText = this.selectionManager.contains(selection?.anchorNode) &&
+      this.selectionManager.contains(selection?.focusNode)
+      ? selection.toString()
+      : "";
     if (selectedText) {
       this.commandManager.execute("createLink", safe, {
         label: "link:create",
@@ -1232,7 +1285,7 @@ export default class FeatherText {
   insertImage(url, alt = "") {
     if (this.isMutationBlocked()) return false;
     if (typeof url === "string") return this.applyImage(url, alt);
-    this.saveSelection();
+    const restorePoint = this.captureInsertionPoint();
     const fields = [
       {
         name: "url",
@@ -1254,15 +1307,16 @@ export default class FeatherText {
       });
     return this.dialogs.open({
       title: this.t("image.insertTitle"),
-      confirmLabel: this.t("common.insert"),
+      mutating: true,
       fields,
       initialField: "url",
-      onConfirm: async (values) => {
-        this.restoreSelection();
+      errorField: ({ file }) => file ? "file" : "url",
+      onConfirm: (values, { signal }) => {
         if (values.file) {
-          await this.uploadImage(values.file, values.alt);
-          return true;
+          return this.uploadImage(values.file, values.alt, { signal, restorePoint })
+            .then(Boolean);
         }
+        if (!restorePoint()) return false;
         if (!this.applyImage(values.url, values.alt))
           throw new Error(this.t("image.safeError"));
         return true;
@@ -1274,47 +1328,48 @@ export default class FeatherText {
     const safe = normalizeSafeUrl(value, { kind: "image" });
     if (!safe) return false;
     const markup = `<img src="${escapeHTML(safe)}" alt="${escapeHTML(alt)}">`;
-    this.insertMarkup(markup, "image:insert");
-    return this;
+    return this.insertMarkup(markup, "image:insert") ? this : false;
   }
 
-  async uploadImage(file, alt = "") {
-    if (this._destroyed || this.isMutationBlocked()) return false;
+  async uploadImage(file, alt = "", { signal, restorePoint } = {}) {
+    if (this._destroyed || this.isMutationBlocked() || signal?.aborted) return false;
     if (typeof this.config.imageUpload !== "function")
       throw new Error(this.t("image.uploadMissing"));
-    if (!this.isSource) this.saveSelection();
+    const restore = restorePoint || this.captureInsertionPoint();
+    const pending = (this._pendingImageUploads ??= new Set());
+    const upload = {};
+    pending.add(upload);
     this.wrapper.classList.add("feather-loading");
+    const stopLoading = () => {
+      pending.delete(upload);
+      if (!pending.size) this.wrapper.classList.remove("feather-loading");
+    };
+    signal?.addEventListener("abort", stopLoading, { once: true });
     try {
       const result = await this.config.imageUpload(file, this);
-      if (this._destroyed || this.isMutationBlocked()) {
-        this.selectionManager.clearSaved();
-        return false;
-      }
+      if (signal?.aborted || !restore()) return false;
       const url = typeof result === "string" ? result : result?.url;
       const resolvedAlt =
         typeof result === "object" && result?.alt != null ? result.alt : alt;
-      if (!this.isSource) this.restoreSelection();
       if (!this.applyImage(url, resolvedAlt))
         throw new Error(
           this.t("image.uploadUnsafe"),
         );
       this.emit("imageupload", { file, url, alt: resolvedAlt });
       return this;
-    } catch (error) {
-      this.selectionManager.clearSaved();
-      throw error;
     } finally {
-      this.wrapper.classList.remove("feather-loading");
+      signal?.removeEventListener("abort", stopLoading);
+      stopLoading();
     }
   }
 
   insertVideo(url) {
     if (this.isMutationBlocked()) return false;
     if (typeof url === "string") return this.applyVideo(url);
-    this.saveSelection();
+    const restorePoint = this.captureInsertionPoint();
     return this.dialogs.open({
       title: this.t("video.insertTitle"),
-      confirmLabel: "Insert",
+      mutating: true,
       initialField: "url",
       fields: [
         {
@@ -1327,7 +1382,7 @@ export default class FeatherText {
         },
       ],
       onConfirm: ({ url: enteredUrl }) => {
-        this.restoreSelection();
+        if (!restorePoint()) return false;
         if (!this.applyVideo(enteredUrl))
           throw new Error(this.t("video.safeError"));
         return true;
@@ -1338,41 +1393,43 @@ export default class FeatherText {
   applyVideo(value) {
     const embedUrl = toSafeVideoEmbedUrl(value);
     if (!embedUrl) return false;
-    const iframe = `<iframe src="${escapeHTML(embedUrl)}" width="560" height="315" title="Embedded video" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`;
-    this.insertMarkup(iframe, "video:insert");
-    return this;
+    const title = escapeHTML(this.t("video.embedTitle"));
+    const iframe = `<iframe src="${escapeHTML(embedUrl)}" width="560" height="315" title="${title}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`;
+    return this.insertMarkup(iframe, "video:insert") ? this : false;
   }
 
   insertTable(rows, columns) {
     if (this.isMutationBlocked()) return false;
     if (rows != null || columns != null) return this.applyTable(rows, columns);
-    this.saveSelection();
+    const restorePoint = this.captureInsertionPoint();
     return this.dialogs.open({
       title: this.t("table.insertTitle"),
-      confirmLabel: "Insert",
+      mutating: true,
       initialField: "rows",
       fields: [
         {
           name: "rows",
           label: this.t("table.rows"),
           type: "number",
-          value: 3,
+          value: Math.min(3, this.config.tableMaxRows),
           min: 1,
           max: this.config.tableMaxRows,
+          step: 1,
           required: true,
         },
         {
           name: "columns",
           label: this.t("table.columns"),
           type: "number",
-          value: 3,
+          value: Math.min(3, this.config.tableMaxColumns),
           min: 1,
           max: this.config.tableMaxColumns,
+          step: 1,
           required: true,
         },
       ],
       onConfirm: ({ rows: rowCount, columns: columnCount }) => {
-        this.restoreSelection();
+        if (!restorePoint()) return false;
         if (!this.applyTable(rowCount, columnCount))
           throw new Error(
             this.t("table.dimensionError", {
@@ -1386,11 +1443,11 @@ export default class FeatherText {
   }
 
   applyTable(rows, columns) {
-    const rowCount = Number.parseInt(rows, 10);
-    const columnCount = Number.parseInt(columns, 10);
+    const rowCount = Number(rows);
+    const columnCount = Number(columns);
     if (
-      !Number.isFinite(rowCount) ||
-      !Number.isFinite(columnCount) ||
+      !Number.isInteger(rowCount) ||
+      !Number.isInteger(columnCount) ||
       rowCount < 1 ||
       columnCount < 1 ||
       rowCount > this.config.tableMaxRows ||
@@ -1405,8 +1462,7 @@ export default class FeatherText {
       table += "</tr>";
     }
     table += "</tbody></table><p><br></p>";
-    this.insertMarkup(table, "table:insert");
-    return this;
+    return this.insertMarkup(table, "table:insert") ? this : false;
   }
 
   selectedTableCell() {
@@ -1543,6 +1599,7 @@ export default class FeatherText {
   toggleFullscreen() {
     this.isFullscreen = !this.isFullscreen;
     this.wrapper.classList.toggle("feather-fullscreen", this.isFullscreen);
+    this.updateToolbarState();
     this.emit("fullscreen", { active: this.isFullscreen });
     return this;
   }
@@ -1554,15 +1611,15 @@ export default class FeatherText {
   setSourceMode(enabled, options = {}) {
     const next = !!enabled;
     if (next === this.isSource) return this;
+    if (this.dialogs?.active?.mutating) this.dialogs.close(false);
     this.transactionHistory?.flush();
     if (next) {
       this.source.value = this.editor.innerHTML;
       this.editor.classList.add("feather-hidden");
       this.sourceWrap.classList.remove("feather-hidden");
-      this.source.style.minHeight = `${this.editor.offsetHeight || 0}px`;
       this.isSource = true;
       this.applySourcePreferences();
-      this.renderGutter(true);
+      this.renderGutter();
       this.highlightSource();
     } else {
       const applied = replaceElementHTML(
@@ -1580,8 +1637,13 @@ export default class FeatherText {
         this.transactionHistory?.commit("source:apply");
     }
     this.updateSourceControlsState();
+    this.applyInteractiveState();
     this.autosaveManager?.schedule();
-    if (options.focus !== false && !this.config.disabled)
+    if (
+      !this.findReplaceManager?.refreshDialog() &&
+      options.focus !== false &&
+      !this.config.disabled
+    )
       this.activeSurface().focus();
     this.emit("sourcechange", { active: this.isSource });
     return this;
@@ -1592,6 +1654,12 @@ export default class FeatherText {
   }
 
   handleSourceKeydown(event) {
+    if (event.isComposing) return;
+    if (event.key === "Escape" && !this.isFullscreen && !this.config.disabled) {
+      event.preventDefault();
+      this.sourceLanguageSelect.focus();
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
       event.preventDefault();
       this.openFindReplace();
@@ -1614,7 +1682,7 @@ export default class FeatherText {
       this.selectBracketPair();
       return;
     }
-    if (event.key === "Tab") {
+    if (event.key === "Tab" && this.config.sourceSmartTabs) {
       event.preventDefault();
       this.handleSourceTab(event.shiftKey);
       return;
@@ -1638,7 +1706,7 @@ export default class FeatherText {
 
   sourceMutated(label) {
     this.syncOriginal(this.source.value, { nativeInput: true });
-    this.scheduleSourceRefresh(true);
+    this.scheduleSourceRefresh();
     this.scheduleCountsUpdate();
     this.transactionHistory.commit(label);
     this.notifyChange(label);
@@ -1804,7 +1872,7 @@ export default class FeatherText {
       return this;
     this.config[setting] = !this.config[setting];
     this.applySourcePreferences();
-    this.scheduleSourceRefresh(true);
+    this.scheduleSourceRefresh();
     this.emit("configchange", { changed: [setting], config: this.getConfig() });
     return this;
   }
@@ -1814,13 +1882,12 @@ export default class FeatherText {
       this.sourceHeader.style.display = this.isSource ? "flex" : "none";
   }
 
-  scheduleSourceRefresh(forceGutter = false) {
-    if (forceGutter) this._forceSourceGutterRefresh = true;
-    if (this._sourceRefreshHandle) return;
+  scheduleSourceRefresh() {
+    if (!this.isSource || this._sourceRefreshHandle) return;
     this._sourceRefreshHandle = this._scheduleFrame(() => {
       this._sourceRefreshHandle = null;
-      this.renderGutter(this._forceSourceGutterRefresh);
-      this._forceSourceGutterRefresh = false;
+      if (!this.isSource) return;
+      this.renderGutter();
       this.highlightSource();
     });
   }
@@ -1833,111 +1900,16 @@ export default class FeatherText {
     }
   }
 
-  renderGutter(force = false) {
-    if (!this.sourceGutter) return;
-    const lines = (this.source.value.match(/\n/g)?.length || 0) + 1;
-    if (!force && this._sourceLineCount === lines) {
-      this.syncSourceScroll();
-      return;
-    }
+  renderGutter() {
+    if (this.config.sourceWrapLines) return;
+    const value = this.source.value;
+    let lines = 1;
+    for (let index = value.indexOf("\n"); index !== -1; index = value.indexOf("\n", index + 1))
+      lines += 1;
+    if (this._sourceLineCount === lines) return;
     this._sourceLineCount = lines;
-    const fragment = this.document.createDocumentFragment();
-    for (let line = 1; line <= lines; line += 1) {
-      const span = this.document.createElement("span");
-      span.textContent = String(line);
-      fragment.appendChild(span);
-    }
-    this.sourceGutter.replaceChildren(fragment);
-    this.syncSourceScroll();
-  }
-
-  escapeHTML(value) {
-    return escapeHTML(value)
-      .replace(/&quot;/g, '"')
-      .replace(/&#39;/g, "'");
-  }
-
-  highlightHTML(source) {
-    let output = this.escapeHTML(source);
-    output = output.replace(
-      /(&lt;!--[\s\S]*?--&gt;)/g,
-      '<span class="tok-com">$1</span>',
-    );
-    output = output.replace(
-      /&lt;(\/)?([a-zA-Z][\w:-]*)([^>]*?)&gt;/g,
-      (_match, slash, name, rest) => {
-        const attributes = rest
-          .replace(
-            /([a-zA-Z_:][\w:.-]*)(=)/g,
-            '<span class="tok-attr">$1</span>$2',
-          )
-          .replace(/("[^"]*"|'[^']*')/g, '<span class="tok-str">$1</span>')
-          .replace(/\b(\d+(?:\.\d+)?)\b/g, '<span class="tok-num">$1</span>');
-        return `&lt;${slash ? "/" : ""}<span class="tok-tag">${name}</span>${attributes}&gt;`;
-      },
-    );
-    return output;
-  }
-
-  highlightCSS(source) {
-    let output = this.escapeHTML(source);
-    output = output.replace(
-      /\/\*[\s\S]*?\*\//g,
-      (match) => `<span class="tok-com">${match}</span>`,
-    );
-    output = output.replace(/(@[a-zA-Z-]+)/g, '<span class="tok-kw">$1</span>');
-    output = output.replace(
-      /([a-zA-Z-]+)(\s*:\s*)/g,
-      '<span class="tok-attr">$1</span>$2',
-    );
-    output = output.replace(
-      /\b(\d+(?:\.\d+)?(?:px|em|rem|%|vh|vw)?)\b/g,
-      '<span class="tok-num">$1</span>',
-    );
-    return output;
-  }
-
-  highlightJS(source) {
-    let output = this.escapeHTML(source);
-    output = output.replace(
-      /\/\/.*$/gm,
-      (match) => `<span class="tok-com">${match}</span>`,
-    );
-    output = output.replace(
-      /\/\*[\s\S]*?\*\//g,
-      (match) => `<span class="tok-com">${match}</span>`,
-    );
-    output = output.replace(
-      /`([^`\\]|\\.)*`|"([^"\\]|\\.)*"|'([^'\\]|\\.)*'/g,
-      (match) => `<span class="tok-str">${match}</span>`,
-    );
-    output = output.replace(
-      /\b(0x[\da-fA-F]+|\d+(?:\.\d+)?(?:e[+-]?\d+)?)\b/g,
-      '<span class="tok-num">$1</span>',
-    );
-    const keywords =
-      /\b(abstract|arguments|await|boolean|break|byte|case|catch|char|class|const|continue|debugger|default|delete|do|double|else|enum|export|extends|false|final|finally|float|for|function|goto|if|implements|import|in|instanceof|int|interface|let|long|native|new|null|package|private|protected|public|return|short|static|super|switch|synchronized|this|throw|throws|transient|true|try|typeof|var|void|volatile|while|with|yield)\b/g;
-    return output.replace(keywords, '<span class="tok-kw">$1</span>');
-  }
-
-  highlightJSON(source) {
-    let output = this.escapeHTML(source);
-    output = output.replace(
-      /"([^"\\]|\\.)*"(?=\s*:)/g,
-      '<span class="tok-attr">$&</span>',
-    );
-    output = output.replace(
-      /"([^"\\]|\\.)*"/g,
-      '<span class="tok-str">$&</span>',
-    );
-    output = output.replace(
-      /\b(true|false|null)\b/g,
-      '<span class="tok-kw">$1</span>',
-    );
-    return output.replace(
-      /\b(\d+(?:\.\d+)?(?:e[+-]?\d+)?)\b/g,
-      '<span class="tok-num">$1</span>',
-    );
+    this.sourceGutter.textContent = Array.from({ length: lines }, (_, i) => i + 1).join("\n");
+    this.sourceWrap.style.setProperty("--feather-digits", String(lines).length);
   }
 
   highlightSource() {
@@ -1953,16 +1925,7 @@ export default class FeatherText {
       this.syncSourceScroll();
       return;
     }
-    const language = (this.sourceLanguage || "html").toLowerCase();
-    let markup;
-    if (language === "html" || language === "xml")
-      markup = this.highlightHTML(text);
-    else if (language === "css") markup = this.highlightCSS(text);
-    else if (language === "javascript" || language === "js")
-      markup = this.highlightJS(text);
-    else if (language === "json") markup = this.highlightJSON(text);
-    else markup = this.escapeHTML(text);
-    this.codeOverlay.innerHTML = markup;
+    this.codeOverlay.innerHTML = highlightSourceText(text, this.sourceLanguage);
     this.sourceWrap.dataset.highlight = "syntax";
     this.syncSourceScroll();
   }
@@ -2048,111 +2011,39 @@ export default class FeatherText {
   }
 
   updateToolbarState() {
-    const mapping = [
-      ["bold", "bold"],
-      ["italic", "italic"],
-      ["underline", "underline"],
-      ["strikeThrough", "strikethrough"],
-    ];
-    for (const [command, name] of mapping) {
-      const active = this.commandManager.queryState(command);
-      const control = this.toolbar?.querySelector(`[data-command="${name}"]`);
-      if (control) {
+    for (const control of this.toggleControls) {
+      const name = control.dataset.command;
+      let active;
+      if (name === "source") active = this.isSource;
+      else if (name === "fullscreen") active = this.isFullscreen;
+      else active = !this.isSource && this.commandManager.queryState(buttons[name].cmd);
+      if (control.getAttribute("aria-pressed") !== String(active)) {
         control.classList.toggle("is-active", active);
-        control.setAttribute("aria-pressed", active ? "true" : "false");
+        control.setAttribute("aria-pressed", String(active));
       }
     }
   }
 
-  applyInlineStyle(property, value) {
-    if (this.isMutationBlocked()) return false;
+  editSelection(edit) {
+    if (this.isMutationBlocked() || this.isSource) return false;
     const selection = this.window.getSelection?.();
     if (!selection?.rangeCount) return false;
-    const range = selection.getRangeAt(0);
-    if (!this.selectionManager.contains(range.commonAncestorContainer))
+    const range = selection.getRangeAt(0).cloneRange();
+    if (!this.selectionManager.contains(range.commonAncestorContainer) || !edit(range))
       return false;
-    if (range.collapsed) {
-      const span = this.document.createElement("span");
-      span.style[property] = value;
-      const marker = this.document.createTextNode("\u200B");
-      span.appendChild(marker);
-      range.insertNode(span);
-      const nextRange = this.document.createRange();
-      nextRange.setStart(marker, 1);
-      nextRange.collapse(true);
-      selection.removeAllRanges();
-      selection.addRange(nextRange);
-      return true;
-    }
-    const span = this.document.createElement("span");
-    span.style[property] = value;
-    try {
-      range.surroundContents(span);
-    } catch {
-      span.appendChild(range.extractContents());
-      range.insertNode(span);
-    }
-    const nextRange = this.document.createRange();
-    nextRange.selectNodeContents(span);
+    this.editor.focus();
     selection.removeAllRanges();
-    selection.addRange(nextRange);
-    this.mergeSimilarSpans(span.parentElement || this.editor);
+    selection.addRange(range);
     return true;
   }
 
-  mergeSimilarSpans(root) {
-    if (!root) return;
-    const equal = (left, right) =>
-      left?.tagName === "SPAN" &&
-      right?.tagName === "SPAN" &&
-      (left.getAttribute("style") || "") ===
-        (right.getAttribute("style") || "");
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (const span of [...root.querySelectorAll("span")]) {
-        if (equal(span, span.parentElement)) {
-          while (span.firstChild)
-            span.parentElement.insertBefore(span.firstChild, span);
-          span.remove();
-          changed = true;
-          break;
-        }
-        if (equal(span, span.nextSibling)) {
-          const next = span.nextSibling;
-          while (next.firstChild) span.appendChild(next.firstChild);
-          next.remove();
-          changed = true;
-          break;
-        }
-      }
-    }
+  applyInlineStyle(property, value) {
+    return this.editSelection((range) => styleRange(range, property, value));
   }
 
   clearColor(kind) {
     const property = kind === "fore" ? "color" : "backgroundColor";
-    const selection = this.window.getSelection?.();
-    if (!selection?.rangeCount) return false;
-    const range = selection.getRangeAt(0);
-    const container =
-      range.commonAncestorContainer.nodeType === 1
-        ? range.commonAncestorContainer
-        : range.commonAncestorContainer.parentElement;
-    const walker = this.document.createTreeWalker(
-      container,
-      this.window.NodeFilter.SHOW_ELEMENT,
-    );
-    const elements = [];
-    while (walker.nextNode())
-      if (range.intersectsNode(walker.currentNode))
-        elements.push(walker.currentNode);
-    for (const element of elements) {
-      if (element.style?.[property]) {
-        element.style[property] = "";
-        if (!element.getAttribute("style")) element.removeAttribute("style");
-      }
-    }
-    return true;
+    return this.editSelection((range) => clearRangeColor(range, this.editor, property));
   }
 
   clearFormatting() {
@@ -2236,14 +2127,15 @@ export default class FeatherText {
       ...container.querySelectorAll(
         "button:not([disabled]), select:not([disabled])",
       ),
-    ];
+    ].filter((control) => !control.hidden && control.style.display !== "none");
     const index = focusable.indexOf(target);
     if (index < 0 || !focusable.length) return;
     event.preventDefault();
     if (event.key === "Home") focusable[0].focus();
     else if (event.key === "End") focusable.at(-1).focus();
     else {
-      const direction = event.key === "ArrowRight" ? 1 : -1;
+      const rtl = this.window.getComputedStyle(container).direction === "rtl";
+      const direction = (event.key === "ArrowRight") !== rtl ? 1 : -1;
       focusable[
         (index + direction + focusable.length) % focusable.length
       ].focus();
@@ -2307,6 +2199,8 @@ export default class FeatherText {
     const text = target?.dataset?.featherTooltip;
     if (!text) return;
     const tooltip = this.ensureTooltip();
+    if (this.tooltipAnchor === target && !tooltip.hidden) return;
+    this.syncTooltipTheme();
     this.tooltipAnchor = target;
     tooltip.textContent = text;
     tooltip.hidden = false;
@@ -2342,6 +2236,8 @@ export default class FeatherText {
       );
       this.tooltipEl.style.left = `${left}px`;
       this.tooltipEl.style.top = `${top}px`;
+      const arrow = Math.min(tooltip.width - 12, Math.max(12, anchor.left + anchor.width / 2 - left));
+      this.tooltipEl.style.setProperty("--feather-arrow", `${arrow}px`);
       this.tooltipEl.dataset.side = side;
     });
   }
@@ -2370,6 +2266,7 @@ export default class FeatherText {
   applyInteractiveState() {
     if (!this.editor) return;
     const blocked = this.isMutationBlocked();
+    this.editor.tabIndex = this.config.disabled ? -1 : 0;
     this.editor.contentEditable = blocked ? "false" : "true";
     this.editor.setAttribute("contenteditable", blocked ? "false" : "true");
     this.editor.setAttribute("aria-readonly", blocked ? "true" : "false");
@@ -2388,32 +2285,43 @@ export default class FeatherText {
       const allowedReadOnly = ["copy", "fullscreen", "source"].includes(
         command,
       );
+      const visualOnly = !command || !!buttons[command]?.cmd || command === "clearformat";
       control.disabled =
-        !!this.config.disabled || (!!this.config.readOnly && !allowedReadOnly);
+        !!this.config.disabled ||
+        (!!this.config.readOnly && !allowedReadOnly) ||
+        (this.isSource && visualOnly);
     }
     for (const control of this.sourceHeader.querySelectorAll("button, select"))
       control.disabled = !!this.config.disabled || !!this.config.readOnly;
+    this.updateToolbarState();
     if ("disabled" in this.element)
       this.element.disabled = !!this.config.disabled;
     if ("readOnly" in this.element)
       this.element.readOnly = !!this.config.readOnly;
+    if (blocked && this.dialogs?.active?.mutating) this.dialogs.close(false);
+    this.findReplaceManager?.syncDialog();
   }
 
   getHTML() {
     return this.isSource ? this.source.value : this.editor.innerHTML;
   }
 
-  setContent(value, { history = true, notify = true } = {}) {
+  setContent(
+    value,
+    { history = true, notify = true, preserveSource = false } = {},
+  ) {
     const html = value == null ? "" : String(value);
     const applied = replaceElementHTML(
       this.editor,
       this.renderSourceToHTML(html),
       { document: this.document },
     );
-    this.source.value = applied;
-    this.syncOriginal(applied);
+    this.source.value = preserveSource && this.isSource ? html : applied;
+    const current = this.isSource ? this.source.value : applied;
+    this.syncOriginal(current);
+    if (!notify) this._lastNotifiedValue = current;
     this.flushCountsUpdate();
-    this.scheduleSourceRefresh(true);
+    this.scheduleSourceRefresh();
     if (history && this.transactionHistory)
       this.transactionHistory.commit("api:setHTML");
     if (notify) this.notifyChange("api:setHTML");
@@ -2434,23 +2342,22 @@ export default class FeatherText {
     if (this.isMutationBlocked()) return false;
     const value = String(sourceText ?? "");
     if (!value) return this;
-    const start = this.source.selectionStart ?? this.source.value.length;
-    const end = this.source.selectionEnd ?? start;
-    const insertStart =
-      start === 0 && end === 0 && this.source.value.length
-        ? this.source.value.length
-        : start;
-    const insertEnd =
-      start === 0 && end === 0 && this.source.value.length
-        ? this.source.value.length
-        : end;
-    this.source.setRangeText(value, insertStart, insertEnd, "end");
-    replaceElementHTML(
-      this.editor,
-      this.renderSourceToHTML(this.source.value),
-      { document: this.document },
+    if (!this.isSource) {
+      // The hidden source buffer may predate the most recent visual edit.
+      this.transactionHistory.flush();
+      this.source.value = this.editor.innerHTML + value;
+      this.applySourceMutation("api:paste-source");
+      return this;
+    }
+    const { selectionStart, selectionEnd } = this.source;
+    const append = selectionStart === 0 && selectionEnd === 0;
+    this.source.setRangeText(
+      value,
+      append ? this.source.value.length : selectionStart,
+      append ? this.source.value.length : selectionEnd,
+      "end",
     );
-    this.sourceMutated("api:paste-source");
+    this.applySourceMutation("api:paste-source");
     return this;
   }
 
@@ -2671,7 +2578,8 @@ export default class FeatherText {
       )
     )
       this.applySourcePreferences();
-    if (changed.includes("sourceHighlightThreshold")) this.highlightSource();
+    if (changed.includes("sourceWrapLines") && this.isSource) this.renderGutter();
+    if (changed.includes("sourceHighlightThreshold") && this.isSource) this.highlightSource();
     if (changed.includes("historyLimit"))
       this.transactionHistory.setLimit(this.config.historyLimit);
     if (changed.includes("historyDebounceMs"))
@@ -2689,7 +2597,12 @@ export default class FeatherText {
     this.applyInteractiveState();
     this.flushCountsUpdate();
 
-    if (hadFocus && !this.config.disabled) {
+    if (
+      hadFocus &&
+      !this.config.disabled &&
+      !this.dialogs?.active &&
+      !this.findReplaceManager?.active
+    ) {
       if (focusMode === "source" && this.isSource) this.source.focus();
       else this.activeSurface().focus();
       this.selectionManager.restore(selection, this.isSource);
@@ -2712,7 +2625,7 @@ export default class FeatherText {
 
   stopAutosave() {
     this.autosaveManager.stop();
-    this.autosaveManager.setState("disabled", "Draft autosave off");
+    this.autosaveManager.setState("disabled", "autosave.off");
     return this;
   }
 
@@ -2733,7 +2646,9 @@ export default class FeatherText {
   }
 
   removeButton(name) {
-    this.toolbar.querySelector(`[data-command="${name}"]`)?.remove();
+    const control = this.toolbar.querySelector(`[data-command="${name}"]`);
+    control?.remove();
+    this.toggleControls = this.toggleControls.filter((item) => item !== control);
     return this;
   }
 

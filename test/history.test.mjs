@@ -130,6 +130,75 @@ test("historyLimit bounds retained snapshots without crossing instance boundarie
   }
 });
 
+test("reducing historyLimit after undo retains the current snapshot and redo", () => {
+  const fixture = installDom('<textarea id="editor">initial</textarea>');
+  try {
+    const editor = new FeatherText("#editor");
+    editor.setHTML("first").setHTML("second").setHTML("third");
+    editor.undo().undo().undo().setConfig({ historyLimit: 2 });
+    assert.deepEqual(editor.history, ["initial", "first"]);
+    assert.equal(editor.history[editor.historyIndex], editor.getHTML());
+    editor.redo();
+    assert.equal(editor.getHTML(), "first");
+    editor.undo();
+    assert.equal(editor.getHTML(), "initial");
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("browser undo and redo input actions use editor history in both surfaces", () => {
+  const fixture = installDom('<textarea id="editor">initial</textarea>');
+  try {
+    const editor = new FeatherText("#editor");
+    editor.setHTML("edited");
+    for (const surface of [editor.editor, editor.source]) {
+      if (surface === editor.source) editor.toggleSource();
+      for (const [inputType, expected] of [
+        ["historyUndo", "initial"],
+        ["historyRedo", "edited"],
+      ]) {
+        const event = new fixture.window.InputEvent("beforeinput", {
+          bubbles: true,
+          cancelable: true,
+          inputType,
+        });
+        surface.dispatchEvent(event);
+        assert.equal(event.defaultPrevented, true);
+        assert.equal(editor.getHTML(), expected);
+        assert.equal(editor.element.value, expected);
+      }
+    }
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("read-only state blocks keyboard undo and redo", () => {
+  const fixture = installDom('<textarea id="editor">initial</textarea>');
+  try {
+    const editor = new FeatherText("#editor");
+    editor.setHTML("middle").setHTML("latest").undo().setReadOnly(true);
+    for (const surface of [editor.editor, editor.source]) {
+      if (surface === editor.source) editor.toggleSource();
+      for (const key of ["z", "y"]) {
+        surface.dispatchEvent(new fixture.window.KeyboardEvent("keydown", {
+          bubbles: true,
+          cancelable: true,
+          key,
+          ctrlKey: true,
+        }));
+        assert.equal(editor.getHTML(), "middle");
+      }
+    }
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test("DOM selection is restored where practical with a history snapshot", () => {
   const fixture = installDom();
   try {
@@ -144,6 +213,25 @@ test("DOM selection is restored where practical with a history snapshot", () => 
     const selection = fixture.window.getSelection();
     assert.equal(selection.anchorNode.data, "one");
     assert.equal(selection.anchorOffset, 2);
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("saving and restoring a backwards DOM selection retains direction", () => {
+  const fixture = installDom('<textarea id="editor">hello</textarea>');
+  try {
+    const editor = new FeatherText("#editor");
+    const text = editor.editor.firstChild;
+    const selection = fixture.window.getSelection();
+    selection.setBaseAndExtent(text, 4, text, 1);
+    assert.equal(editor.saveSelection(), true);
+    selection.removeAllRanges();
+    assert.equal(editor.restoreSelection(), true);
+    assert.equal(selection.toString(), "ell");
+    assert.equal(selection.anchorOffset, 4);
+    assert.equal(selection.focusOffset, 1);
     editor.destroy();
   } finally {
     fixture.cleanup();

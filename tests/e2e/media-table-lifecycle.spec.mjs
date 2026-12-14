@@ -173,6 +173,50 @@ test.describe("media, tables, and lifecycle", () => {
     );
   });
 
+  test("canceling an image dialog discards an upload that resolves later", async ({
+    page,
+  }) => {
+    await loadBuiltFixture(page, {
+      body: '<form><textarea id="cancel-upload">Keep this text</textarea></form>',
+    });
+    await page.evaluate(() => {
+      globalThis.__cancelEditor = new globalThis.FeatherText("#cancel-upload", {
+        toolbar: ["image"],
+        imageUpload() {
+          return new Promise((resolve) => {
+            globalThis.__finishUpload = resolve;
+          });
+        },
+      });
+      globalThis.__hostSubmissions = 0;
+      document.querySelector("form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        globalThis.__hostSubmissions += 1;
+      });
+    });
+    await page.getByRole("button", { name: "Insert Image" }).click();
+    const dialog = page.getByRole("dialog", { name: "Insert image" });
+    await dialog.getByLabel("Upload image").setInputFiles({
+      name: "picture.png",
+      mimeType: "image/png",
+      buffer: Buffer.from("image fixture"),
+    });
+    const insert = dialog.getByRole("button", { name: "Insert", exact: true });
+    await insert.click();
+    await expect(dialog).toHaveAttribute("aria-busy", "true");
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(editorWrapper(page)).not.toHaveClass(/feather-loading/);
+
+    await page.evaluate(async () => {
+      globalThis.__finishUpload("/late.png");
+      await Promise.resolve();
+    });
+    await expect(page.locator(".feather-editor img")).toHaveCount(0);
+    await expect(page.locator("#cancel-upload")).toHaveValue("Keep this text");
+    expect(await page.evaluate(() => globalThis.__hostSubmissions)).toBe(0);
+  });
+
   test("the table dialog inserts the requested bounded dimensions", async ({
     page,
   }) => {

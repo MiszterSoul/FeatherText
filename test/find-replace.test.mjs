@@ -121,6 +121,48 @@ test("find options support case-sensitive and whole-word matching with cyclic na
   }
 });
 
+test("Unicode case folding and whole-word search use the original text offsets", () => {
+  const fixture = installDom();
+  try {
+    const editor = new FeatherText("#editor");
+    editor.setHTML("İ before cat 𐐀cat cafe\u0301 CAT [cat]");
+    assert.equal(editor.find("cat", { wholeWord: true }).total, 3);
+    assert.equal(fixture.window.getSelection().toString(), "cat");
+    assert.equal(editor.find("cafe", { wholeWord: true }).total, 0);
+    assert.equal(editor.replaceAll("cat", "dog", { wholeWord: true }), 3);
+    assert.equal(editor.getText(), "İ before dog 𐐀cat cafe\u0301 dog [dog]");
+    assert.equal(editor.find("[dog]").total, 1);
+    assert.equal(editor.find("a.a", { wholeWord: true }).total, 0);
+    editor.setHTML("ba.a.a");
+    assert.equal(editor.find("a.a", { wholeWord: true }).total, 1);
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("replace current refreshes stale matches without editing unrelated content", () => {
+  const fixture = installDom();
+  try {
+    const editor = new FeatherText("#editor");
+    editor.setHTML("<p>cat cat</p>");
+    editor.find("cat");
+    editor.setHTML("<p>new cat</p>");
+    assert.equal(editor.replace("dog"), false);
+    assert.equal(editor.getText(), "new cat");
+    assert.equal(fixture.window.getSelection().toString(), "cat");
+
+    editor.toggleSource();
+    assert.equal(editor.replace("dog"), false);
+    assert.equal(editor.source.value, "<p>new cat</p>");
+    assert.equal(editor.replace("dog"), true);
+    assert.equal(editor.source.value, "<p>new dog</p>");
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test("replacement preserves unaffected DOM and formatting and is one undoable transaction", () => {
   const fixture = installDom(
     '<textarea id="editor"><p data-stable="yes">Hello <strong>world</strong> and <em>world</em>.</p></textarea>',
@@ -200,6 +242,22 @@ test("cross-node replacement preserves inline wrappers and does not cross visual
   }
 });
 
+test("replace all handles matches sharing text nodes and inline boundaries", () => {
+  const fixture = installDom();
+  try {
+    const editor = new FeatherText("#editor");
+    editor.setHTML("<p>a<strong>ba</strong>b and abab</p>");
+    assert.equal(editor.replaceAll("ab", "longer"), 4);
+    assert.equal(
+      editor.getHTML(),
+      "<p>longer<strong>longer</strong> and longerlonger</p>",
+    );
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test("source-mode find/replace keeps source, visual content, history, and shortcut behavior consistent", () => {
   const fixture = installDom('<textarea id="editor"><p>one one</p></textarea>');
   try {
@@ -239,7 +297,13 @@ test("read-only editors allow finding but disable replacement", () => {
     assert.equal(editor.find("find").total, 1);
     assert.equal(editor.replace("change"), false);
     editor.openFindReplace();
-    assert.equal(editor.findReplaceManager.active.replace.disabled, true);
+    const active = editor.findReplaceManager.active;
+    assert.equal(active.replace.disabled, true);
+    editor.setReadOnly(false);
+    assert.equal(active.replace.disabled, false);
+    assert.equal(fixture.document.activeElement, active.term);
+    editor.setReadOnly(true);
+    assert.equal(active.replace.disabled, true);
     assert.equal(editor.getText(), "find me");
     editor.destroy();
   } finally {

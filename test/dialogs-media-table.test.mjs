@@ -74,14 +74,63 @@ test("invalid dialog URLs show a local alert and do not insert content", async (
     field(editor, "url").value = "javascript:alert(1)";
     await submit(editor);
     const error = editor.dialogs.active.error;
+    const url = field(editor, "url");
     assert.equal(error.hidden, false);
     assert.match(error.textContent, /safe HTTP/);
+    assert.equal(url.getAttribute("aria-invalid"), "true");
+    assert.equal(url.getAttribute("aria-describedby"), error.id);
+    assert.equal(fixture.document.activeElement, url);
     assert.equal(
       fixture.commands.some(({ command }) => command === "insertHTML"),
       false,
     );
     editor.dialogs.active.cancel.click();
     assert.equal(await result, false);
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("table dialog starts with valid dimensions and rejects fractions", async () => {
+  const fixture = installDom();
+  try {
+    const editor = new FeatherText("#editor", {
+      tableMaxRows: 2,
+      tableMaxColumns: 1,
+    });
+    const result = editor.insertTable();
+    const rows = field(editor, "rows");
+    const columns = field(editor, "columns");
+    assert.equal(rows.value, "2");
+    assert.equal(columns.value, "1");
+    rows.value = "1.5";
+    await submit(editor);
+    assert.equal(rows.getAttribute("aria-invalid"), "true");
+    assert.equal(editor.editor.querySelector("table"), null);
+    assert.equal(editor.insertTable("2cells", 1), false);
+    rows.value = "2";
+    await submit(editor);
+    assert.equal(await result, true);
+    assert.equal(editor.editor.querySelector("table").rows.length, 2);
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("open insertion dialogs close when their editor becomes read-only", async () => {
+  const fixture = installDom();
+  try {
+    const editor = new FeatherText("#editor");
+    editor.setHTML('<a href="/before">Label</a>').focus();
+    selectText(fixture.window, editor.editor.querySelector("a").firstChild, 0, 0);
+    const result = editor.insertLink();
+    field(editor, "url").value = "";
+    editor.setReadOnly(true);
+    assert.equal(await result, false);
+    assert.equal(editor.getHTML(), '<a href="/before">Label</a>');
+    assert.equal(editor.dialogs.active, null);
     editor.destroy();
   } finally {
     fixture.cleanup();
@@ -180,6 +229,37 @@ test("async image upload restores the captured insertion selection", async () =>
     assert.equal(
       editor.editor.innerHTML,
       'before<img src="https://cdn.example/selection.png" alt="">after',
+    );
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("concurrent image uploads use independent insertion points", async () => {
+  const fixture = installDom();
+  try {
+    const pending = new Map();
+    const editor = new FeatherText("#editor", {
+      imageUpload(file) {
+        return new Promise((resolve) => pending.set(file.name, resolve));
+      },
+    });
+    const text = editor.setHTML("abcdef").focus().editor.firstChild;
+    selectText(fixture.window, text, 1, 1);
+    const first = editor.uploadImage(new fixture.window.File([], "first.png"));
+    selectText(fixture.window, text, 4, 4);
+    const second = editor.uploadImage(new fixture.window.File([], "second.png"));
+
+    pending.get("second.png")("/second.png");
+    await second;
+    assert.equal(editor.wrapper.classList.contains("feather-loading"), true);
+    pending.get("first.png")("/first.png");
+    await first;
+    assert.equal(editor.wrapper.classList.contains("feather-loading"), false);
+    assert.equal(
+      editor.getHTML(),
+      'a<img src="/first.png" alt="">bcd<img src="/second.png" alt="">ef',
     );
     editor.destroy();
   } finally {

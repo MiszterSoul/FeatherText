@@ -69,7 +69,6 @@ export class AutosaveManager {
 
   configure(value, legacyInterval) {
     this.stop();
-    this.dismissRestorePrompt();
     this.options = normalizeAutosaveOptions(this.editor, value, legacyInterval);
     this.editor.autosaveKey = this.options.key;
     this.storage = null;
@@ -99,16 +98,18 @@ export class AutosaveManager {
   }
 
   start({ offerRestore = true } = {}) {
-    this.destroyed = false;
+    if (this.destroyed) return this;
     this.running = false;
     if (!this.options.enabled) {
       this.setState("disabled", "autosave.off");
       return this;
     }
     if (!this.resolveStorage()) return this;
+    const options = this.options;
     this.running = true;
     this.setState("idle", "autosave.on");
-    if (offerRestore && this.options.restore) this.offerRestore();
+    if (this.running && this.options === options && offerRestore && options.restore)
+      this.offerRestore();
     return this;
   }
 
@@ -122,6 +123,7 @@ export class AutosaveManager {
       return false;
     this.cancelTimer();
     this.setState("pending", "autosave.pending");
+    if (!this.running || this.state !== "pending") return false;
     if (!this.options.debounce) return this.save();
     this.timer = setTimeout(() => {
       this.timer = null;
@@ -143,9 +145,12 @@ export class AutosaveManager {
       return true;
     }
     this.setState("saving", "autosave.saving");
+    if (!this.running || this.state !== "saving") return false;
+    const editor = this.editor;
+    const key = this.options.key;
     try {
       storage.setItem(
-        this.options.key,
+        key,
         JSON.stringify({
           version: 1,
           html,
@@ -153,15 +158,15 @@ export class AutosaveManager {
           updatedAt: Date.now(),
         }),
       );
-      this.lastSavedValue = html;
-      this.lastSavedMode = mode;
-      this.setState("saved", "autosave.saved");
-      this.editor.emit("autosave", { key: this.options.key, html, mode });
-      return true;
     } catch (error) {
       this.fail("save", error);
       return false;
     }
+    this.lastSavedValue = html;
+    this.lastSavedMode = mode;
+    this.setState("saved", "autosave.saved");
+    editor.emit("autosave", { key, html, mode });
+    return true;
   }
 
   read() {
@@ -177,52 +182,56 @@ export class AutosaveManager {
 
   offerRestore() {
     const draft = this.read();
-    if (!draft || draft.html === this.editor.getHTML()) {
-      if (draft) {
-        this.lastSavedValue = draft.html;
-        this.lastSavedMode = draft.mode;
-      }
+    if (!draft) return false;
+    const mode = this.editor.isSource ? "source" : "editor";
+    if (draft.html === this.editor.getHTML() && draft.mode === mode) {
+      this.lastSavedValue = draft.html;
+      this.lastSavedMode = draft.mode;
       return false;
     }
+    const options = this.options;
     this.setState("available", "autosave.available");
+    if (!this.running || this.options !== options || this.state !== "available")
+      return false;
     const promise = this.editor.dialogs.open({
       title: this.editor.t("autosave.restoreTitle"),
       description: this.editor.t("autosave.restoreDescription"),
       confirmLabel: this.editor.t("autosave.restore"),
       cancelLabel: this.editor.t("autosave.notNow"),
       fields: [],
-      onConfirm: () => {
-        this.restore(draft);
-        return true;
-      },
+      onConfirm: () => this.restore(draft),
     });
     const promptDialog = promise.dialog;
     this.promptDialog = promptDialog;
+    if (!this.running || this.options !== options || this.state !== "available")
+      this.dismissRestorePrompt();
     void promise.then(() => {
       if (this.promptDialog === promptDialog) this.promptDialog = null;
-      if (!this.destroyed && this.state === "available")
-        this.setState("available", "autosave.available");
     });
     return true;
   }
 
   restore(draft) {
-    if (!draft || this.destroyed) return false;
+    if (!draft || !this.running || this.destroyed) return false;
+    const editor = this.editor;
+    const key = this.options.key;
+    this.cancelTimer();
     this.schedulingSuspended = true;
     this.lastSavedValue = draft.html;
     this.lastSavedMode = draft.mode;
     try {
-      this.editor.setContent(draft.html, { history: true, notify: true });
-      this.editor.setSourceMode(draft.mode === "source", {
+      editor.flushHistory();
+      editor.setSourceMode(draft.mode === "source", {
         focus: false,
         history: false,
       });
+      editor.setContent(draft.html, { preserveSource: true });
     } finally {
       this.schedulingSuspended = false;
     }
-    this.setState("restored", "autosave.restored");
-    this.editor.emit("autosaverestore", {
-      key: this.options.key,
+    if (this.running) this.setState("restored", "autosave.restored");
+    editor.emit("autosaverestore", {
+      key,
       html: draft.html,
       mode: draft.mode,
     });
@@ -231,6 +240,8 @@ export class AutosaveManager {
 
   clear() {
     this.cancelTimer();
+    this.dismissRestorePrompt();
+    if (this.destroyed) return false;
     const storage = this.resolveStorage();
     if (!storage) return false;
     try {
@@ -251,10 +262,7 @@ export class AutosaveManager {
     this.messageKey = messageKey;
     this.message = this.editor.t(messageKey);
     this.editor.autosaveState = state;
-    if (this.editor.saveStateEl) {
-      this.editor.saveStateEl.dataset.state = state;
-      this.editor.saveStateEl.textContent = this.message;
-    }
+    this.updateStatusElement();
     this.editor.emit("autosavestate", {
       state,
       message: this.message,
@@ -265,10 +273,16 @@ export class AutosaveManager {
   refreshStatus() {
     if (!this.editor) return;
     this.message = this.editor.t(this.messageKey);
-    if (this.editor.saveStateEl) {
-      this.editor.saveStateEl.dataset.state = this.state;
-      this.editor.saveStateEl.textContent = this.message;
-    }
+    this.updateStatusElement();
+  }
+
+  updateStatusElement() {
+    const indicator = this.editor.saveStateEl;
+    if (!indicator) return;
+    if (indicator.dataset.state !== this.state)
+      indicator.dataset.state = this.state;
+    if (indicator.textContent !== this.message)
+      indicator.textContent = this.message;
   }
 
   fail(operation, error) {
@@ -289,25 +303,22 @@ export class AutosaveManager {
   }
 
   dismissRestorePrompt() {
-    if (
-      this.promptDialog &&
-      this.editor?.dialogs.active?.dialog === this.promptDialog
-    ) {
-      this.editor.dialogs.close(false);
-    }
+    const prompt = this.promptDialog;
     this.promptDialog = null;
+    if (prompt && this.editor?.dialogs.active?.dialog === prompt)
+      this.editor.dialogs.close(false);
   }
 
   stop() {
     this.running = false;
     this.cancelTimer();
+    this.dismissRestorePrompt();
     return this;
   }
 
   destroy() {
     this.destroyed = true;
     this.stop();
-    this.dismissRestorePrompt();
     this.editor = null;
     this.storage = null;
   }

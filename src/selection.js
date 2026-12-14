@@ -38,19 +38,32 @@ export class SelectionManager {
     if (!selection || !selection.rangeCount) return false;
     const range = selection.getRangeAt(0);
     if (!this.contains(range.commonAncestorContainer)) return false;
-    this.savedRange = range.cloneRange();
+    const backwards =
+      !range.collapsed &&
+      selection.focusNode === range.startContainer &&
+      selection.focusOffset === range.startOffset;
+    this.savedRange = { range: range.cloneRange(), backwards };
     return true;
   }
 
   restoreSaved() {
     if (!this.savedRange) return false;
-    const range = this.savedRange;
+    const { range, backwards } = this.savedRange;
     this.savedRange = null;
     if (!range.startContainer?.isConnected || !this.contains(range.commonAncestorContainer)) return false;
     const selection = this.root.ownerDocument.defaultView.getSelection();
     if (!selection) return false;
     selection.removeAllRanges();
-    selection.addRange(range);
+    if (backwards && typeof selection.setBaseAndExtent === "function") {
+      selection.setBaseAndExtent(
+        range.endContainer,
+        range.endOffset,
+        range.startContainer,
+        range.startOffset,
+      );
+    } else {
+      selection.addRange(range);
+    }
     return true;
   }
 

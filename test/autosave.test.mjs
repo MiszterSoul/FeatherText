@@ -173,6 +173,51 @@ test("restore option offers a local dialog and restores one coherent source tran
   }
 });
 
+test("restore offers a saved source mode even when its content matches", async () => {
+  const fixture = installDom('<textarea id="editor"><p>same</p></textarea>');
+  try {
+    const storage = memoryStorage({
+      "draft:source-mode": draft("<p>same</p>", "source"),
+    });
+    const editor = new FeatherText("#editor", {
+      autosave: { key: "draft:source-mode", storage, restore: true },
+    });
+    editor.dialogs.active.dialog.querySelector(".feather-dialog-confirm").click();
+    await wait(0);
+    assert.equal(editor.isSource, true);
+    assert.equal(editor.getHTML(), "<p>same</p>");
+    assert.deepEqual(editor.history, ["<p>same</p>"]);
+    assert.equal(storage.calls.set, 0);
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("restoring a source draft preserves its raw markup in the source field and history", async () => {
+  const fixture = installDom('<textarea id="editor"><p>initial</p></textarea>');
+  try {
+    const raw = "<P data-draft='1'>restored";
+    const storage = memoryStorage({ "draft:raw": draft(raw, "source") });
+    const changed = [];
+    const editor = new FeatherText("#editor", {
+      autosave: { key: "draft:raw", storage, restore: true, debounce: 0 },
+      onChange: (html, instance) => changed.push([html, instance.isSource]),
+    });
+    editor.dialogs.active.dialog.querySelector(".feather-dialog-confirm").click();
+    await wait(0);
+    assert.equal(editor.isSource, true);
+    assert.equal(editor.getHTML(), raw);
+    assert.equal(editor.element.value, raw);
+    assert.deepEqual(editor.history, ["<p>initial</p>", raw]);
+    assert.deepEqual(changed, [[raw, true]]);
+    assert.equal(storage.calls.set, 0);
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test("clearSavedDraft removes only the configured draft and remains chainable", () => {
   const fixture = installDom();
   try {
@@ -314,6 +359,55 @@ test("clearing a draft cancels pending write-back until another edit", async () 
     await wait(25);
     assert.equal(storage.calls.set, 0);
     assert.equal(storage.values.has("draft:pending-clear"), false);
+    assert.equal(editor.autosaveState, "cleared");
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("stopping or clearing autosave closes the restore prompt", async () => {
+  const fixture = installDom('<textarea id="editor">initial</textarea>');
+  try {
+    const storage = memoryStorage({ "draft:prompt": draft("restored") });
+    const editor = new FeatherText("#editor", {
+      language: "hu",
+      autosave: { key: "draft:prompt", storage, restore: true },
+    });
+    assert.ok(editor.dialogs.active?.dialog.isConnected);
+    editor.stopAutosave();
+    assert.equal(editor.dialogs.active, null);
+    assert.match(editor.saveStateEl.textContent, /kikapcsolva/);
+    assert.equal(storage.values.has("draft:prompt"), true);
+
+    editor.startAutosave();
+    assert.ok(editor.dialogs.active?.dialog.isConnected);
+    editor.clearSavedDraft();
+    await wait(0);
+    assert.equal(editor.dialogs.active, null);
+    assert.equal(storage.values.has("draft:prompt"), false);
+    assert.equal(editor.autosaveState, "cleared");
+    assert.equal(editor.getHTML(), "initial");
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("clearing from a pending-state listener cancels the upcoming write", async () => {
+  const fixture = installDom();
+  try {
+    const storage = memoryStorage({ "draft:listener-clear": draft("old") });
+    const editor = new FeatherText("#editor", {
+      autosave: { key: "draft:listener-clear", debounce: 10, storage },
+    });
+    editor.on("autosavestate", ({ state }) => {
+      if (state === "pending") editor.clearSavedDraft();
+    });
+    editor.setHTML("pending replacement");
+    await wait(20);
+    assert.equal(storage.calls.set, 0);
+    assert.equal(storage.values.has("draft:listener-clear"), false);
     assert.equal(editor.autosaveState, "cleared");
     editor.destroy();
   } finally {

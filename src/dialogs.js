@@ -1,5 +1,26 @@
 let dialogSequence = 0;
 
+export function trapDialogTab(event, dialog) {
+  if (event.key !== "Tab") return;
+  const focusable = dialog.querySelectorAll(
+    "input:not([disabled]), button:not([disabled])",
+  );
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  const focused = dialog.ownerDocument.activeElement;
+  if (!first || focused !== (event.shiftKey ? first : last)) return;
+  event.preventDefault();
+  (event.shiftKey ? last : first).focus();
+}
+
+export function restoreDialogFocus(editor, previousFocus) {
+  const previousFocusUsable =
+    previousFocus?.isConnected &&
+    !previousFocus.closest?.(".feather-hidden") &&
+    !previousFocus.disabled;
+  (previousFocusUsable ? previousFocus : editor.activeSurface())?.focus();
+}
+
 function fieldElement(documentRef, dialogId, field) {
   const wrapper = documentRef.createElement("div");
   wrapper.className = "feather-dialog-field";
@@ -63,7 +84,9 @@ export class DialogManager {
     if (options.description) {
       const description = documentRef.createElement("p");
       description.className = "feather-dialog-description";
+      description.id = `${dialogId}_description`;
       description.textContent = options.description;
+      dialog.setAttribute("aria-describedby", description.id);
       form.appendChild(description);
     }
     const fields = new Map();
@@ -79,6 +102,7 @@ export class DialogManager {
 
     const error = documentRef.createElement("div");
     error.className = "feather-dialog-error";
+    error.id = `${dialogId}_error`;
     error.setAttribute("role", "alert");
     error.hidden = true;
     form.appendChild(error);
@@ -112,25 +136,24 @@ export class DialogManager {
       cancel,
       confirm,
       previousFocus,
+      mutating: options.mutating === true,
       resolve: resolvePromise,
       settled: false,
     };
     this.active = active;
+    const controller = new this.editor.window.AbortController();
+    const initial = fields.get(options.initialField) || fields.values().next().value;
+    let pending = false;
+    let invalidField;
+    let fieldDescription;
 
     const finish = (result) => {
       if (active.settled) return;
       active.settled = true;
+      if (result === false) controller.abort();
       active.overlay.remove();
       if (this.active === active) this.active = null;
-      const previousFocusUsable =
-        active.previousFocus?.isConnected &&
-        !active.previousFocus.closest?.(".feather-hidden") &&
-        !active.previousFocus.disabled;
-      const focusTarget = previousFocusUsable
-        ? active.previousFocus
-        : this.editor.activeSurface();
-      if (focusTarget && typeof focusTarget.focus === "function")
-        focusTarget.focus();
+      restoreDialogFocus(this.editor, active.previousFocus);
       active.resolve(result);
       this.editor.emit("dialogclose", { confirmed: result !== false });
     };
@@ -138,7 +161,10 @@ export class DialogManager {
 
     cancel.addEventListener("click", () => finish(false));
     overlay.addEventListener("mousedown", (event) => {
-      if (event.target === overlay) finish(false);
+      if (event.target === overlay) {
+        event.preventDefault();
+        finish(false);
+      }
     });
     dialog.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
@@ -146,59 +172,58 @@ export class DialogManager {
         finish(false);
         return;
       }
-      if (event.key !== "Tab") return;
-      const focusable = [
-        ...dialog.querySelectorAll(
-          "input:not([disabled]), button:not([disabled])",
-        ),
-      ];
-      if (!focusable.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && documentRef.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && documentRef.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
+      trapDialogTab(event, dialog);
     });
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
+      event.stopPropagation();
+      if (pending || active.settled) return;
       error.hidden = true;
-      const values = {};
+      if (invalidField) {
+        invalidField.removeAttribute("aria-invalid");
+        if (fieldDescription)
+          invalidField.setAttribute("aria-describedby", fieldDescription);
+        else invalidField.removeAttribute("aria-describedby");
+      }
+      const values = Object.create(null);
       for (const [name, input] of fields)
         values[name] =
           input.type === "file" ? input.files?.[0] || null : input.value;
-      confirm.disabled = true;
-      cancel.disabled = true;
+      pending = true;
+      confirm.setAttribute("aria-disabled", "true");
       dialog.setAttribute("aria-busy", "true");
       try {
-        const result = await options.onConfirm(values, { fields, dialog });
+        const result = await options.onConfirm(values, { signal: controller.signal });
         if (result === false)
           throw new Error(
             options.invalidMessage || this.editor.t("common.invalidValues"),
           );
         finish(result ?? true);
       } catch (caught) {
-        error.textContent =
-          caught instanceof Error ? caught.message : String(caught);
-        error.hidden = false;
-        confirm.disabled = false;
-        cancel.disabled = false;
+        if (active.settled) return;
+        pending = false;
+        confirm.removeAttribute("aria-disabled");
         dialog.removeAttribute("aria-busy");
-        const invalid =
-          [...fields.values()].find((input) => !input.checkValidity?.()) ||
-          [...fields.values()][0];
-        invalid?.focus();
+        error.textContent = caught?.message || String(caught);
+        error.hidden = false;
+        invalidField =
+          fields.get(options.errorField?.(values)) ||
+          [...fields.values()].find((input) => !input.validity.valid) ||
+          initial;
+        if (invalidField) {
+          fieldDescription = invalidField.getAttribute("aria-describedby");
+          invalidField.setAttribute("aria-invalid", "true");
+          invalidField.setAttribute(
+            "aria-describedby",
+            fieldDescription ? `${fieldDescription} ${error.id}` : error.id,
+          );
+        }
+        (invalidField || confirm).focus();
       }
     });
 
-    this.editor.emit("dialogopen", { title: options.title, dialog });
-    const initial = options.initialField
-      ? fields.get(options.initialField)
-      : fields.values().next().value;
     (initial || confirm).focus();
+    this.editor.emit("dialogopen", { title: options.title, dialog });
     promise.dialog = dialog;
     return promise;
   }

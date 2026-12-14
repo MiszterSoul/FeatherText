@@ -73,7 +73,8 @@ export class TransactionHistory {
       return false;
     }
 
-    this.entries = this.entries.slice(0, this.index + 1);
+    if (this.index < this.entries.length - 1)
+      this.entries.splice(this.index + 1);
     this.entries.push(entry);
     if (this.entries.length > this.limit) this.entries.splice(0, this.entries.length - this.limit);
     this.index = this.entries.length - 1;
@@ -111,9 +112,10 @@ export class TransactionHistory {
   setLimit(limit) {
     this.limit = Math.max(1, Number.parseInt(limit, 10) || 50);
     if (this.entries.length > this.limit) {
-      const remove = this.entries.length - this.limit;
-      this.entries.splice(0, remove);
-      this.index = Math.max(0, this.index - remove);
+      const start = Math.min(this.index, this.entries.length - this.limit);
+      this.entries.splice(start + this.limit);
+      this.entries.splice(0, start);
+      this.index -= start;
     }
   }
 
