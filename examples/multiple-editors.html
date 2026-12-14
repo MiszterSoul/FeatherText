@@ -3,6 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0a0b0f" />
     <meta
       name="description"
       content="FeatherText multiple independent editor instances example."
@@ -15,13 +17,17 @@
     <title>FeatherText multiple editors example</title>
     <link rel="icon" href="../site/assets/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="../dist/feathertext.css" />
+    <link rel="stylesheet" href="../site/assets/brand.css" />
     <link rel="stylesheet" href="./examples.css" />
     <script defer src="../dist/feathertext.min.js"></script>
     <script defer src="./multiple-editors.js"></script>
   </head>
   <body>
+    <a class="skip-link" href="#main">Skip to content</a>
     <header class="example-header">
-      <a class="example-brand" href="../site/">FeatherText</a>
+      <a class="brand" href="../site/" aria-label="FeatherText home">
+        <img src="../site/assets/logo.svg" width="240" height="64" alt="FeatherText" />
+      </a>
       <nav aria-label="Examples">
         <a href="./index.html">All examples</a>
         <a href="./multiple-editors.html" aria-current="page">Multiple editors</a>
@@ -35,7 +41,7 @@
       </nav>
     </header>
 
-    <main class="example-shell">
+    <main class="example-shell" id="main" tabindex="-1">
       <section class="example-intro">
         <p class="example-kicker">Instance isolation</p>
         <h1>Run independent editors on one page.</h1>
@@ -50,7 +56,7 @@
           <h2 id="multiple-controls-title">Independent controls</h2>
           <p>Change themes and the second editor language separately.</p>
         </div>
-        <div class="control-grid">
+        <fieldset class="control-grid" aria-labelledby="multiple-controls-title" disabled>
           <label for="first-theme">
             First theme
             <select id="first-theme">
@@ -74,34 +80,28 @@
               <option value="en">English</option>
             </select>
           </label>
-        </div>
+        </fieldset>
+        <p class="example-status" id="multiple-status" role="status">
+          Waiting for the generated bundle…
+        </p>
       </section>
 
-      <section class="example-index" aria-label="Independent editors">
+      <section class="example-grid" aria-label="Independent editors">
         <article class="example-card">
           <label class="field-label" for="first-editor">English article</label>
-          <p class="field-help">Ocean theme with an English interface.</p>
+          <p class="field-help">First editor. The interface stays in English.</p>
           <textarea id="first-editor">
 <h2>First editor</h2><p>This instance keeps its own theme, content, and undo history.</p></textarea
           >
         </article>
         <article class="example-card">
           <label class="field-label" for="second-editor">Magyar jegyzet</label>
-          <p class="field-help">Dawn theme with a Hungarian interface.</p>
+          <p class="field-help">Second editor. Use the controls to switch its language.</p>
           <textarea id="second-editor">
 <h2>Második szerkesztő</h2><p>Ez a példány külön nyelvet és témát használ.</p></textarea
           >
         </article>
       </section>
-
-      <p
-        class="example-status"
-        id="multiple-status"
-        role="status"
-        aria-live="polite"
-      >
-        Waiting for the generated bundle…
-      </p>
     </main>
   </body>
 </html>

@@ -5,15 +5,13 @@
   const firstTheme = document.getElementById("first-theme");
   const secondTheme = document.getElementById("second-theme");
   const secondLanguage = document.getElementById("second-language");
-  let firstEditor = null;
-  let secondEditor = null;
-
   function show(message) {
     if (status) status.textContent = message;
   }
 
   if (!window.FeatherText) {
     show("Generated bundle unavailable. Run npm run build, then serve the repository.");
+    status?.classList.add("is-error");
     return;
   }
 
@@ -34,7 +32,7 @@
     "source",
   ];
 
-  firstEditor = new window.FeatherText("#first-editor", {
+  const firstEditor = new window.FeatherText("#first-editor", {
     theme: firstTheme?.value || "ocean",
     language: "en",
     fancy: false,
@@ -42,7 +40,7 @@
     toolbar,
   });
 
-  secondEditor = new window.FeatherText("#second-editor", {
+  const secondEditor = new window.FeatherText("#second-editor", {
     theme: secondTheme?.value || "dawn",
     language: secondLanguage?.value || "hu",
     fancy: false,
@@ -50,6 +48,7 @@
     toolbar,
   });
 
+  firstTheme.closest("fieldset").disabled = false;
   show("Two independent editor instances are ready.");
   status?.classList.add("is-ready");
 
@@ -69,13 +68,4 @@
       `Second editor language: ${secondLanguage.value === "hu" ? "Hungarian" : "English"}.`,
     );
   });
-
-  window.addEventListener(
-    "pagehide",
-    () => {
-      firstEditor?.destroy();
-      secondEditor?.destroy();
-    },
-    { once: true },
-  );
 })();

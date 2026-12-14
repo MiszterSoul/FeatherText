@@ -3,6 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0a0b0f" />
     <meta
       name="description"
       content="Practical FeatherText examples using generated distribution assets."
@@ -14,11 +16,15 @@
     />
     <title>FeatherText examples</title>
     <link rel="icon" href="../site/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../site/assets/brand.css" />
     <link rel="stylesheet" href="./examples.css" />
   </head>
   <body>
+    <a class="skip-link" href="#main">Skip to content</a>
     <header class="example-header">
-      <a class="example-brand" href="../site/">FeatherText</a>
+      <a class="brand" href="../site/" aria-label="FeatherText home">
+        <img src="../site/assets/logo.svg" width="240" height="64" alt="FeatherText" />
+      </a>
       <nav aria-label="Project links">
         <a href="https://www.npmjs.com/package/@misztersoul/feathertext">npm</a>
         <a
@@ -31,85 +37,62 @@
       </nav>
     </header>
 
-    <main class="example-shell">
+    <main class="example-shell" id="main" tabindex="-1">
       <section class="example-intro">
-        <p class="example-kicker">Examples · current Pages build</p>
-        <h1>Choose a focused integration example.</h1>
+        <h1>FeatherText examples</h1>
         <p>
-          These pages use the generated browser bundle and CSS from the current
-          repository build. They demonstrate isolated tasks rather than hiding
-          several concepts in one large demo.
+          Try six ways to integrate FeatherText using its browser bundle and CSS.
         </p>
       </section>
 
-      <section class="example-index" aria-label="Available examples">
-        <article class="example-card">
-          <p class="example-kicker">Basic</p>
+      <section class="example-grid example-gallery" aria-label="Available examples">
+        <a class="example-card" href="./basic.html">
           <h2>Textarea and form integration</h2>
           <p>
             Initialize a compact toolbar, keep the original textarea synchronized,
             and submit it through a normal form.
           </p>
-          <a class="example-link" href="./basic.html">Open the basic example</a>
-        </article>
+        </a>
 
-        <article class="example-card">
-          <p class="example-kicker">Runtime API</p>
-          <h2>Live methods and configuration</h2>
+        <a class="example-card" href="./api.html">
+          <h2>Runtime API</h2>
           <p>
-            Change themes, toolbars, content, disabled state, source content, and
-            presentation on a live editor instance.
+            Change themes, toolbars, HTML, and editing permissions on a live
+            editor instance.
           </p>
-          <a class="example-link" href="./api.html">Open the API example</a>
-        </article>
+        </a>
 
-        <article class="example-card">
-          <p class="example-kicker">Localization</p>
-          <h2>English and Hungarian UI</h2>
+        <a class="example-card" href="./localization.html">
+          <h2>Localization</h2>
           <p>
             Select <code>language: "en"</code> or <code>language: "hu"</code> and
             switch the built-in interface at runtime without replacing content.
           </p>
-          <a class="example-link" href="./localization.html"
-            >Open the localization example</a
-          >
-        </article>
+        </a>
 
-        <article class="example-card">
-          <p class="example-kicker">Autosave</p>
-          <h2>Local draft and restore</h2>
+        <a class="example-card" href="./autosave.html">
+          <h2>Autosave and restore</h2>
           <p>
             Save one debounced draft in browser storage, reload the page, restore
             it through the local dialog, and clear it explicitly.
           </p>
-          <a class="example-link" href="./autosave.html"
-            >Open the autosave example</a
-          >
-        </article>
+        </a>
 
-        <article class="example-card">
-          <p class="example-kicker">Images</p>
+        <a class="example-card" href="./upload.html">
           <h2>Image picker, paste, and drop</h2>
           <p>
             Try the image workflow with a local sample adapter, then connect the
             callback to your application's upload endpoint.
           </p>
-          <a class="example-link" href="./upload.html"
-            >Open the image example</a
-          >
-        </article>
+        </a>
 
-        <article class="example-card">
-          <p class="example-kicker">Multiple instances</p>
+        <a class="example-card" href="./multiple-editors.html">
           <h2>Independent editors</h2>
           <p>
             Run two editors with separate themes, languages, content, history, and
             runtime controls on the same page.
           </p>
-          <a class="example-link" href="./multiple-editors.html"
-            >Open the multiple-editor example</a
-          >
-        </article>
+        </a>
       </section>
     </main>
   </body>

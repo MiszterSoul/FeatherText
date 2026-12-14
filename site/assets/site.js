@@ -4,8 +4,6 @@
   if (window.__featherTextSiteLoaded) return;
   window.__featherTextSiteLoaded = true;
 
-  const PACKAGE_NAME = "@misztersoul/feathertext";
-  const PACKAGE_URL = "https://www.npmjs.com/package/@misztersoul/feathertext";
   const samples = Object.freeze({
     note:
       "<h2>A place for your next idea</h2>" +
@@ -25,25 +23,17 @@
 
   const copyStatus = document.getElementById("copy-status");
   const demoState = document.getElementById("demo-state");
+  const demoInput = document.getElementById("demo-editor");
   const demoOutput = document.getElementById("demo-html-output");
+  const demoControls = document.getElementById("demo-controls");
+  const demoPresets = document.getElementById("demo-presets");
+  const toolbarHint = document.getElementById("demo-toolbar-hint");
   const themeSelect = document.getElementById("demo-theme");
   const languageSelect = document.getElementById("demo-language");
   const resetButton = document.getElementById("demo-reset");
-  const installCommand = document.getElementById("install-command");
-  const installBlock = document.querySelector(".install-block");
-  const footerVersion = document.querySelector(
-    ".site-footer .footer-bottom span:first-child",
-  );
+  const footerVersion = document.getElementById("site-version");
   const sampleButtons = [...document.querySelectorAll("[data-demo-sample]")];
   let demoEditor = null;
-
-  function setCopyStatus(message) {
-    if (!copyStatus) return;
-    copyStatus.textContent = message;
-    window.setTimeout(() => {
-      if (copyStatus.textContent === message) copyStatus.textContent = "";
-    }, 2400);
-  }
 
   function selectAndCopy(element) {
     const selection = window.getSelection();
@@ -58,27 +48,27 @@
     } catch {
       copied = false;
     }
-    selection.removeAllRanges();
+    if (copied) selection.removeAllRanges();
     return copied;
   }
 
   document.querySelectorAll("[data-copy-target]").forEach((button) => {
+    button.disabled = false;
     button.addEventListener("click", async () => {
       const target = document.getElementById(button.dataset.copyTarget || "");
       if (!target) return;
-      const text = target.textContent || "";
+      let copied;
       try {
         if (!navigator.clipboard?.writeText)
           throw new Error("Clipboard API unavailable");
-        await navigator.clipboard.writeText(text);
-        setCopyStatus("Install command copied.");
+        await navigator.clipboard.writeText(target.textContent.trim());
+        copied = true;
       } catch {
-        setCopyStatus(
-          selectAndCopy(target)
-            ? "Install command copied."
-            : "Select and copy the command manually.",
-        );
+        copied = selectAndCopy(target);
       }
+      copyStatus.textContent = copied
+        ? "Install command copied."
+        : "Use your browser’s copy command to copy the selected text.";
     });
   });
 
@@ -93,44 +83,10 @@
     return last === "site" || (last === "index.html" && previous === "site");
   }
 
-  function updateReleasePresentation(version) {
-    const stableVersion =
-      version && version !== "0.0.0-dev" ? String(version) : "";
-
-    if (installCommand) {
-      installCommand.textContent = `npm install ${PACKAGE_NAME}`;
-    }
-
-    const installLabel = installBlock?.querySelector(
-      ".install-label span:last-child",
-    );
-    if (installLabel) installLabel.textContent = "available on npm";
-
-    const installMicrocopy = installBlock?.querySelector(".microcopy");
-    if (installMicrocopy) {
-      const npmLink = document.createElement("a");
-      npmLink.href = PACKAGE_URL;
-      npmLink.rel = "noreferrer";
-      npmLink.textContent = stableVersion
-        ? `${PACKAGE_NAME}@${stableVersion}`
-        : PACKAGE_NAME;
-      installMicrocopy.replaceChildren("Published as ", npmLink, ".");
-    }
-
-    const examplesHref = usesRepositorySitePath()
-      ? "../examples/index.html"
-      : "./examples/index.html";
-    document
-      .querySelectorAll('a[href="../examples/index.html"]')
-      .forEach((link) => {
-        link.href = examplesHref;
-      });
-
-    if (footerVersion) {
-      footerVersion.textContent = stableVersion
-        ? `FeatherText · v${stableVersion}`
-        : "FeatherText · current build";
-    }
+  function showToolbarHint() {
+    const toolbar = demoEditor.toolbar;
+    toolbarHint.hidden =
+      !toolbar.clientWidth || toolbar.scrollWidth <= toolbar.clientWidth;
   }
 
   function loadStylesheet(url) {
@@ -189,6 +145,9 @@
         "bold",
         "italic",
         "underline",
+        "strikethrough",
+        "forecolor",
+        "backcolor",
         "|",
         "link",
         "blockquote",
@@ -209,29 +168,39 @@
       },
     });
 
-    document.querySelector('a[href="#demo"]')?.addEventListener("click", () => {
-      demoEditor.activeSurface().focus({ preventScroll: true });
-    });
-
     sourcePreview(demoEditor.getHTML());
-    const rawVersion = window.FeatherText.version || "";
-    updateReleasePresentation(rawVersion);
-
-    if (demoState) {
-      const version =
-        rawVersion && rawVersion !== "0.0.0-dev"
-          ? `v${rawVersion}`
-          : "development build";
-      demoState.textContent = `Live editor ready · ${version}`;
-      demoState.classList.add("is-ready");
+    demoPresets.disabled = false;
+    demoControls.disabled = false;
+    resetButton.disabled = false;
+    showToolbarHint();
+    const toolbarSize = new ResizeObserver(showToolbarHint);
+    toolbarSize.observe(demoEditor.wrapper);
+    for (const link of document.querySelectorAll('a[href="#demo"]')) {
+      link.addEventListener("click", () => {
+        requestAnimationFrame(() => demoEditor.activeSurface().focus({ preventScroll: true }));
+      });
     }
 
-    themeSelect?.addEventListener("change", () => {
+    const rawVersion = window.FeatherText.version;
+    const version =
+      rawVersion && rawVersion !== "0.0.0-dev"
+        ? `v${rawVersion}`
+        : "development build";
+    footerVersion.textContent = `FeatherText · ${version}`;
+    demoState.textContent = `Live editor ready · ${version}`;
+    demoState.classList.add("is-ready");
+
+    themeSelect.addEventListener("change", () => {
       demoEditor.setTheme(themeSelect.value);
+      demoState.textContent = `Theme set to ${themeSelect.selectedOptions[0].textContent}.`;
     });
 
-    languageSelect?.addEventListener("change", () => {
+    languageSelect.addEventListener("change", () => {
       demoEditor.setLanguage(languageSelect.value);
+      showToolbarHint();
+      demoState.textContent = languageSelect.value === "hu"
+        ? "Editor interface switched to Hungarian."
+        : "Editor interface switched to English.";
     });
 
     for (const button of sampleButtons) {
@@ -245,18 +214,19 @@
             String(option.dataset.demoSample === sample),
           );
         demoEditor.setHTML(samples[sample]);
-        sourcePreview(demoEditor.getHTML());
+        demoState.textContent = `${button.textContent} loaded.`;
       });
     }
 
-    resetButton?.addEventListener("click", () => {
+    resetButton.addEventListener("click", () => {
       demoEditor.setHTML(samples[activeSample]);
-      sourcePreview(demoEditor.getHTML());
-      demoEditor.focus();
+      demoState.textContent = "Content reset to the selected sample.";
     });
   }
 
-  updateReleasePresentation("");
+  demoState.textContent = "Loading the live editor…";
+  sourcePreview(demoInput.value);
+  demoInput.addEventListener("input", () => sourcePreview(demoInput.value));
 
   const distBase = usesRepositorySitePath() ? "../dist/" : "./dist/";
   const styleURL = new URL(`${distBase}feathertext.css`, window.location.href);

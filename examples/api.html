@@ -3,6 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0a0b0f" />
     <meta
       name="description"
       content="FeatherText runtime API example for controlling a textarea-backed editor."
@@ -15,13 +17,17 @@
     <title>FeatherText runtime API example</title>
     <link rel="icon" href="../site/assets/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="../dist/feathertext.css" />
+    <link rel="stylesheet" href="../site/assets/brand.css" />
     <link rel="stylesheet" href="./examples.css" />
     <script defer src="../dist/feathertext.min.js"></script>
     <script defer src="./api.js"></script>
   </head>
   <body>
+    <a class="skip-link" href="#main">Skip to content</a>
     <header class="example-header">
-      <a class="example-brand" href="../site/">FeatherText</a>
+      <a class="brand" href="../site/" aria-label="FeatherText home">
+        <img src="../site/assets/logo.svg" width="240" height="64" alt="FeatherText" />
+      </a>
       <nav aria-label="Examples">
         <a href="./index.html">All examples</a>
         <a href="./basic.html">Basic form</a>
@@ -36,7 +42,7 @@
       </nav>
     </header>
 
-    <main class="example-shell">
+    <main class="example-shell" id="main" tabindex="-1">
       <section class="example-intro">
         <p class="example-kicker">Runtime API</p>
         <h1>Control the editor from JavaScript.</h1>
@@ -55,7 +61,7 @@
             instance.
           </p>
         </div>
-        <div class="control-grid">
+        <fieldset class="control-grid" aria-labelledby="controls-title" disabled>
           <label
             >Theme
             <select id="api-theme">
@@ -79,7 +85,10 @@
           <button type="button" id="api-disable">Disable editing</button>
           <button type="button" id="api-enable">Enable editing</button>
           <button type="button" id="api-recreate">Destroy and recreate</button>
-        </div>
+        </fieldset>
+        <p class="example-status" id="api-status" role="status">
+          Waiting for the generated bundle…
+        </p>
       </section>
 
       <section class="example-card">
@@ -89,17 +98,9 @@
         <textarea id="api-editor" name="apiEditor">
 <h2>Runtime-controlled editor</h2><p>Use the controls above, then inspect the synchronized HTML below.</p></textarea
         >
-        <p
-          class="example-status"
-          id="api-status"
-          role="status"
-          aria-live="polite"
-        >
-          Waiting for the generated bundle…
-        </p>
         <details class="output-card" open>
           <summary>Current synchronized HTML</summary>
-          <pre><code id="api-output"></code></pre>
+          <pre tabindex="0"><code id="api-output"></code></pre>
         </details>
       </section>
     </main>

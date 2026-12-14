@@ -3,6 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0a0b0f" />
     <meta
       name="description"
       content="Explore FeatherText's image picker, paste, and drop integration."
@@ -15,13 +17,17 @@
     <title>FeatherText image upload example</title>
     <link rel="icon" href="../site/assets/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="../dist/feathertext.css" />
+    <link rel="stylesheet" href="../site/assets/brand.css" />
     <link rel="stylesheet" href="./examples.css" />
     <script defer src="../dist/feathertext.min.js"></script>
     <script defer src="./upload.js"></script>
   </head>
   <body>
+    <a class="skip-link" href="#main">Skip to content</a>
     <header class="example-header">
-      <a class="example-brand" href="../site/">FeatherText</a>
+      <a class="brand" href="../site/" aria-label="FeatherText home">
+        <img src="../site/assets/logo.svg" width="240" height="64" alt="FeatherText" />
+      </a>
       <nav aria-label="Examples">
         <a href="./index.html">All examples</a>
         <a href="./basic.html">Basic form</a>
@@ -30,7 +36,7 @@
       </nav>
     </header>
 
-    <main class="example-shell">
+    <main class="example-shell" id="main" tabindex="-1">
       <section class="example-intro">
         <p class="example-kicker">Image integration</p>
         <h1>Give the image picker an upload adapter.</h1>
@@ -43,10 +49,10 @@
 
       <section class="example-card" id="upload-demo" data-sample-src="../site/assets/favicon.svg">
         <label class="field-label" for="upload-editor">Try the image dialog</label>
-        <p class="field-help">
+        <p class="field-help" id="upload-help">
           Place the cursor, choose Insert Image, then pick a file. You can also
-          paste or drop an image onto the editor. This static demo returns a
-          sample FeatherText image URL; it does not store or send your file.
+          paste or drop an image onto the editor. The demo inserts a sample
+          FeatherText image URL and keeps your file on your device.
         </p>
         <textarea id="upload-editor" aria-describedby="upload-help">
 <h2>Illustrate your story</h2><p>Place the caret in this note, then add an image.</p></textarea
@@ -54,12 +60,9 @@
         <p class="example-status" id="upload-status" role="status" aria-live="polite">
           Waiting for the generated bundle…
         </p>
-        <p class="field-help" id="upload-help">
-          The returned URL is inserted into the synchronized textarea.
-        </p>
         <details class="output-card">
           <summary>Application upload adapter</summary>
-          <pre><code>async imageUpload(file) {
+          <pre tabindex="0"><code>async imageUpload(file) {
   const body = new FormData();
   body.append("image", file);
   const response = await fetch("/api/images", {

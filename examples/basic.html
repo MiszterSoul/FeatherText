@@ -3,6 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0a0b0f" />
     <meta
       name="description"
       content="Basic FeatherText textarea and form integration example."
@@ -15,13 +17,17 @@
     <title>FeatherText textarea and form example</title>
     <link rel="icon" href="../site/assets/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="../dist/feathertext.css" />
+    <link rel="stylesheet" href="../site/assets/brand.css" />
     <link rel="stylesheet" href="./examples.css" />
     <script defer src="../dist/feathertext.min.js"></script>
     <script defer src="./basic.js"></script>
   </head>
   <body>
+    <a class="skip-link" href="#main">Skip to content</a>
     <header class="example-header">
-      <a class="example-brand" href="../site/">FeatherText</a>
+      <a class="brand" href="../site/" aria-label="FeatherText home">
+        <img src="../site/assets/logo.svg" width="240" height="64" alt="FeatherText" />
+      </a>
       <nav aria-label="Examples">
         <a href="./index.html">All examples</a>
         <a href="./basic.html" aria-current="page">Basic form</a>
@@ -36,7 +42,7 @@
       </nav>
     </header>
 
-    <main class="example-shell">
+    <main class="example-shell" id="main" tabindex="-1">
       <section class="example-intro">
         <p class="example-kicker">Textarea and form</p>
         <h1>Enhance a normal form field.</h1>

@@ -24,6 +24,7 @@
 
   if (!window.FeatherText) {
     show("Generated bundle unavailable. Run npm run build, then serve the repository.");
+    status?.classList.add("is-error");
     return;
   }
 
@@ -54,6 +55,7 @@
   });
 
   updateOutput();
+  languageSelect.closest("fieldset").disabled = false;
   show(`Editor ready in ${editor.getConfig().language === "hu" ? "Hungarian" : "English"}.`);
   status?.classList.add("is-ready");
 
@@ -62,6 +64,4 @@
     updateOutput();
     show(`Interface changed to ${languageSelect.value === "hu" ? "Hungarian" : "English"}.`);
   });
-
-  window.addEventListener("pagehide", () => editor?.destroy(), { once: true });
 })();

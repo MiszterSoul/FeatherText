@@ -4,13 +4,15 @@
   const status = document.getElementById("example-status");
 
   if (!window.FeatherText) {
-    if (status)
+    if (status) {
       status.textContent =
         "Generated bundle unavailable. Run npm run build, then serve the repository.";
+      status.classList.add("is-error");
+    }
     return;
   }
 
-  const [editor] = window.FeatherText.init("#article-body", {
+  window.FeatherText.init("#article-body", {
     theme: "auto",
     fancy: false,
     ariaLabel: "Article body rich text editor",
@@ -35,6 +37,4 @@
     status.textContent = `Editor ready · ${window.FeatherText.version || "development build"}`;
     status.classList.add("is-ready");
   }
-
-  window.addEventListener("pagehide", () => editor.destroy(), { once: true });
 })();

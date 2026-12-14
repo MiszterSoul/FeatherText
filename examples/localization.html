@@ -3,6 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0a0b0f" />
     <meta
       name="description"
       content="FeatherText English and Hungarian localization example."
@@ -15,13 +17,17 @@
     <title>FeatherText localization example</title>
     <link rel="icon" href="../site/assets/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="../dist/feathertext.css" />
+    <link rel="stylesheet" href="../site/assets/brand.css" />
     <link rel="stylesheet" href="./examples.css" />
     <script defer src="../dist/feathertext.min.js"></script>
     <script defer src="./localization.js"></script>
   </head>
   <body>
+    <a class="skip-link" href="#main">Skip to content</a>
     <header class="example-header">
-      <a class="example-brand" href="../site/">FeatherText</a>
+      <a class="brand" href="../site/" aria-label="FeatherText home">
+        <img src="../site/assets/logo.svg" width="240" height="64" alt="FeatherText" />
+      </a>
       <nav aria-label="Examples">
         <a href="./index.html">All examples</a>
         <a href="./localization.html" aria-current="page">Localization</a>
@@ -35,7 +41,7 @@
       </nav>
     </header>
 
-    <main class="example-shell">
+    <main class="example-shell" id="main" tabindex="-1">
       <section class="example-intro">
         <p class="example-kicker">Localization</p>
         <h1>Switch the built-in interface language.</h1>
@@ -52,7 +58,7 @@
           <h2 id="language-controls-title">Language control</h2>
           <p>Application-provided text remains under application control.</p>
         </div>
-        <div class="control-grid">
+        <fieldset class="control-grid" aria-labelledby="language-controls-title" disabled>
           <label for="localization-language">
             Interface language
             <select id="localization-language">
@@ -60,7 +66,10 @@
               <option value="hu">Magyar</option>
             </select>
           </label>
-        </div>
+        </fieldset>
+        <p class="example-status" id="localization-status" role="status">
+          Waiting for the generated bundle…
+        </p>
       </section>
 
       <section class="example-card">
@@ -72,17 +81,9 @@
         <textarea id="localization-editor">
 <h2>Localized FeatherText</h2><p>The document content stays unchanged when the interface language changes.</p></textarea
         >
-        <p
-          class="example-status"
-          id="localization-status"
-          role="status"
-          aria-live="polite"
-        >
-          Waiting for the generated bundle…
-        </p>
         <details class="output-card">
           <summary>Inspect current language and HTML</summary>
-          <pre><code id="localization-output"></code></pre>
+          <pre tabindex="0"><code id="localization-output"></code></pre>
         </details>
       </section>
     </main>

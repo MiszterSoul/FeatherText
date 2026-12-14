@@ -4,6 +4,7 @@
   const status = document.getElementById("api-status");
   const output = document.getElementById("api-output");
   const theme = document.getElementById("api-theme");
+  const controls = theme.closest("fieldset");
   let editor = null;
 
   const minimalToolbar = [
@@ -62,8 +63,10 @@
     "paste",
   ];
 
-  function show(message) {
-    if (status) status.textContent = message;
+  function show(message, { error = false } = {}) {
+    status.textContent = message;
+    status.classList.toggle("is-error", error);
+    status.classList.toggle("is-ready", !error);
   }
 
   function updateOutput(html) {
@@ -88,13 +91,14 @@
   if (!window.FeatherText) {
     show(
       "Generated bundle unavailable. Run npm run build, then serve the repository.",
+      { error: true },
     );
     return;
   }
 
   createEditor();
+  controls.disabled = false;
   show(`Editor ready · ${window.FeatherText.version || "development build"}`);
-  status?.classList.add("is-ready");
 
   theme?.addEventListener("change", () => {
     editor.setTheme(theme.value);
@@ -120,9 +124,13 @@
   });
 
   document.getElementById("api-source")?.addEventListener("click", () => {
-    editor.pasteIntoSource(
+    const inserted = editor.pasteIntoSource(
       "<blockquote><strong>Inserted through pasteIntoSource()</strong></blockquote>",
     );
+    if (inserted === false) {
+      show("Enable editing to insert source content.", { error: true });
+      return;
+    }
     updateOutput(editor.getHTML());
     show("Source content inserted and synchronized.");
   });
@@ -144,6 +152,4 @@
     createEditor(html);
     show("Editor recreated with the textarea content preserved explicitly.");
   });
-
-  window.addEventListener("pagehide", () => editor?.destroy(), { once: true });
 })();

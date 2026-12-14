@@ -6,6 +6,7 @@
   if (!window.FeatherText) {
     status.textContent =
       "Generated bundle unavailable. Run npm run build, then serve the repository.";
+    status.classList.add("is-error");
     return;
   }
 
@@ -28,6 +29,4 @@
   });
   status.textContent = "Editor ready. Choose Insert Image, paste, or drop an image.";
   status.classList.add("is-ready");
-
-  window.addEventListener("pagehide", () => editor.destroy(), { once: true });
 })();
