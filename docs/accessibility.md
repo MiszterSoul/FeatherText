@@ -8,21 +8,9 @@ Do not represent FeatherText as WCAG 2.1/2.2 A, AA, or AAA conformant from the c
 
 ## Automated evidence
 
-The current accessibility command runs **12 full-document axe checks**:
+The accessibility command runs seven full-document axe scans in each of Chromium and the Mobile Chrome profile. The scenarios cover the site and standalone editor at desktop width and 320px, the desktop image dialog, the 320px table dialog and the 320px upload example. An additional keyboard test on both profiles covers find and replace, result announcements and focus restoration.
 
-- six scenarios in Chromium 151;
-- the same six scenarios in the Mobile Chrome profile.
-
-The six scenarios per project are:
-
-1. generated site/demo at a desktop viewport;
-2. generated site/demo at 320px;
-3. standalone editor at a desktop viewport;
-4. local image dialog at a desktop viewport;
-5. standalone editor at 320px;
-6. local table dialog at 320px.
-
-The axe helper scans the complete document without rule disables or element exclusions. These checks are in addition to the 85 Playwright E2E executions described in [`browser-support.md`](browser-support.md), including automated toolbar keyboard navigation, 320px overflow, reduced motion, forms, dialogs/focus restoration, read-only/disabled behavior, and RTL/emoji round trips.
+The axe helper scans the complete document without rule disables or element exclusions. See [browser support](browser-support.md) for the other end-to-end scenarios.
 
 An axe pass catches a useful subset of machine-detectable issues. It does not prove usability, correct announcements, complete keyboard operation, content quality, WCAG conformance, or compatibility with assistive technology.
 
@@ -36,7 +24,9 @@ Current source includes:
 - native buttons, inputs, checkboxes, number fields, file fields, and selects with programmatic labels;
 - active-state `aria-pressed` on source settings and common formatting buttons;
 - visible `:focus-visible` outlines;
-- Arrow Left/Right with wraparound plus Home/End toolbar navigation;
+- Arrow Left/Right following text direction, wraparound and Home/End navigation across visible, enabled toolbar controls;
+- Escape from the source textarea to the syntax selector outside fullscreen, and native Tab navigation with smart tabs off;
+- shared help text when the original control has `aria-describedby`;
 - Ctrl/Cmd shortcuts for find, bold, italic, underline, link, undo, and redo;
 - local tooltips with `role="tooltip"`;
 - local standard and find/replace dialogs with `role="dialog"`, `aria-modal="true"`, labelled titles, Escape cancellation, focus containment, and focus restoration;

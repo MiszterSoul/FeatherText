@@ -5,7 +5,7 @@ This runbook applies to the current `0.3.x` release line.
 Current source metadata:
 
 - package: `@misztersoul/feathertext`;
-- version: `0.3.2`;
+- version: `0.3.3`;
 - public access: enabled in `publishConfig`;
 - canonical branch: `main`;
 - release tags: stable `vX.Y.Z` tags only.

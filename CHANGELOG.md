@@ -2,6 +2,22 @@
 
 All notable changes are documented here. Versions follow Semantic Versioning.
 
+## [0.3.3](https://github.com/MiszterSoul/FeatherText/compare/v0.3.2...v0.3.3) - 2026-12-14
+
+### Editing and accessibility
+
+- Aligned toolbar controls and separated the text and highlight swatches from their clear actions. Narrow editors now scroll within their host, including on desktop.
+- Improved selection handling across paragraphs, keyboard navigation, focus feedback, source-mode controls and theme contrast.
+- Aligned source highlighting, the caret and line numbers. Highlighting preserves the exact text of attributes, strings and comments.
+- Added image drop support alongside the image picker and paste flow. Pending uploads keep their own insertion points and cancelled dialogs discard late results.
+
+### Reliability and performance
+
+- Preserved recent typing during source insertion, cancelled form resets, undo history when limits change, and raw HTML when restoring source drafts.
+- Fixed stale find results and Unicode replacement offsets. Replace All now reuses the document model.
+- Avoided rendering hidden source buffers and rebuilding line numbers on every keystroke.
+- Updated the live demo and examples with consistent styles, responsive controls, and clearer save and error feedback. Refreshed development dependencies without adding runtime dependencies.
+
 ## [0.3.2](https://github.com/MiszterSoul/FeatherText/compare/v0.3.1...v0.3.2) - 2026-07-28
 
 ### Added

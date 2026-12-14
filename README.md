@@ -6,7 +6,7 @@ It includes a configurable toolbar, visual and HTML source modes, themes, Englis
 
 [Live editor](https://misztersoul.github.io/FeatherText/) · [Examples](https://misztersoul.github.io/FeatherText/examples/) · [npm](https://www.npmjs.com/package/@misztersoul/feathertext) · [Documentation](docs/index.md) · [Security](SECURITY.md) · [MIT license](LICENSE)
 
-Current release: `0.3.2`. <!-- x-release-please-version -->
+Current release: `0.3.3`. <!-- x-release-please-version -->
 
 ## Install
 
@@ -61,10 +61,10 @@ The original textarea remains the form field. FeatherText synchronizes its HTML 
 ```html
 <link
   rel="stylesheet"
-  href="https://cdn.jsdelivr.net/npm/@misztersoul/feathertext@0.3.2/dist/feathertext.min.css"
+  href="https://cdn.jsdelivr.net/npm/@misztersoul/feathertext@0.3.3/dist/feathertext.min.css"
 /> <!-- x-release-please-version -->
 <textarea id="editor" name="content"></textarea>
-<script src="https://cdn.jsdelivr.net/npm/@misztersoul/feathertext@0.3.2/dist/feathertext.min.js"></script> <!-- x-release-please-version -->
+<script src="https://cdn.jsdelivr.net/npm/@misztersoul/feathertext@0.3.3/dist/feathertext.min.js"></script> <!-- x-release-please-version -->
 <script>
   const editor = new FeatherText("#editor", {
     theme: "dark",

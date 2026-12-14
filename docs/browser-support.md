@@ -2,18 +2,18 @@
 
 ## Current automated evidence
 
-The repository has an executed Playwright harness. Its current E2E inventory is **18 tests each on Chromium 151, Firefox 153, WebKit 26.5, Mobile Chrome profile, and Tablet WebKit profile (90 total), plus 12 axe checks**.
+The 0.3.3 Playwright matrix includes these projects.
 
-| Playwright project | Engine/profile evidence                                   | E2E executions |
-| ------------------ | --------------------------------------------------------- | -------------: |
-| `chromium`         | Chromium 151                                              |             18 |
-| `firefox`          | Firefox 153                                               |             18 |
-| `webkit`           | WebKit 26.5                                               |             18 |
-| `mobile`           | Mobile Chrome / Pixel 5 device profile on Chromium 151    |             18 |
-| `tablet`           | Tablet WebKit / iPad Pro 11 device profile on WebKit 26.5 |             18 |
-| **Total**          | Five configured projects                                  |         **90** |
+| Playwright project | Engine or device profile | E2E cases |
+| --- | --- | ---: |
+| `chromium` | Chromium 151 | 28 |
+| `firefox` | Firefox 153 | 28 |
+| `webkit` | WebKit 26.5 | 28 |
+| `mobile` | Pixel 5 on Chromium 151 | 28 |
+| `tablet` | iPad Pro 11 on WebKit 26.5 | 28 |
+| **Total** | Five projects | **140** |
 
-The separate accessibility command runs six full-document axe scenarios under `chromium` and the Mobile Chrome profile, for **12 axe checks**. See [`accessibility.md`](accessibility.md) for their scope.
+The separate [accessibility suite](accessibility.md) includes 14 full-document axe scans and two keyboard tests.
 
 This table is exact-version automated evidence. It is **not**:
 
@@ -26,14 +26,19 @@ This table is exact-version automated evidence. It is **not**:
 
 ## Automated scenario scope
 
-The 18 E2E cases cover:
+The E2E cases cover these workflows.
 
 - generated site and browser-global package initialization;
 - original-textarea synchronization, `FormData`, input events, and native form reset;
 - multiple independently themed editors without `documentElement` mutation;
 - URL rejection and conservative untrusted-HTML handling;
 - labelled local link/image/table dialogs and the absence of browser prompts;
-- project/support attribution links and runtime toggles;
+- permanent counters and canonical footer links;
+- color control alignment and keyboard access in a narrow editor;
+- source line numbers, overlay alignment and scroll synchronization;
+- API and autosave examples, including storage errors and cached navigation;
+- uploading from the image example and cancelling a pending upload;
+- theme customization, tooltips and fullscreen focus restoration;
 - focused `setConfig()` preservation of content, surface identity, source/fullscreen mode, focus, and history;
 - typing history/undo/redo branching;
 - encoded and large source-buffer preservation;

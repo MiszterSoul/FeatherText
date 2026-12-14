@@ -2,7 +2,7 @@
 
 ## Status
 
-This guide describes the current `0.3` repository implementation. `package.json`, the root package metadata in `package-lock.json`, and `.release-please-manifest.json` declare `0.3.2`.
+This guide describes the current `0.3` repository implementation. `package.json`, the root package metadata in `package-lock.json`, and `.release-please-manifest.json` declare `0.3.3`.
 
 Repository metadata is not publication evidence. The source is configured for `@misztersoul/feathertext`; verify an exact registry version and its release notes before consumer migration. This guide records implementation differences within the current 0.3 line.
 
@@ -26,9 +26,9 @@ Repository metadata is not publication evidence. The source is configured for `@
 | Forms/state          | Basic value copying                                        | Input/change sync, `FormData`, reset/history restoration, inherited/mirrored read-only/disabled                        | Remove duplicate sync timers and test reset/state semantics                  |
 | Footer identity      | Attribution could be hidden or redirected                  | Counters and canonical GitHub/Buy Me a Coffee icon links are permanent; labels appear through accessibility text and hover tooltips | Remove hide/redirect assumptions and preserve the canonical footer           |
 | Presentation         | Theme only                                                 | `fancy` and `themeTransitions` are opt-in wrapper classes                                                              | Respect reduced motion and retest custom CSS                                 |
-| Localization         | English-only built-in UI                                   | `language: "en" | "hu"` and `setLanguage()` localize built-in controls, dialogs, counters, and status text           | Select a language in configuration and preserve application-provided strings |
+| Localization         | English-only built-in UI                                   | `language: "en" \| "hu"` and `setLanguage()` localize built-in controls, dialogs, counters, and status text           | Select a language in configuration and preserve application-provided strings |
 | Types                | Incomplete/absent                                          | `index.d.ts` declares configuration, localization, APIs, plugins, autosave, find, security, and exports                | Remove local ambient shims and compile against package types                 |
-| Browser/a11y harness | Absent                                                     | 74 Node/JSDOM tests, 90 Playwright E2E executions, and 12 axe checks                                                   | Cite exact evidence only; do not claim latest-two/manual AT/Lighthouse       |
+| Browser/a11y harness | Absent                                                     | [Playwright browser matrix](browser-support.md) and [accessibility coverage](accessibility.md)                                                   | Cite exact evidence only; do not claim latest-two/manual AT/Lighthouse       |
 
 ## Pre-migration inventory
 

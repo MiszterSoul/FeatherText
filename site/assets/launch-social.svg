@@ -47,7 +47,7 @@
 
   <g transform="translate(72 520)">
     <rect width="154" height="42" rx="21" fill="#c8ff65"/>
-    <text x="77" y="27" text-anchor="middle" fill="#172007" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="800" letter-spacing="1.2">MIT · v0.3.2</text>
+    <text x="77" y="27" text-anchor="middle" fill="#172007" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="800" letter-spacing="1.2">MIT · v0.3.3</text>
     <text x="174" y="27" fill="#727986" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="650">github.com/MiszterSoul/FeatherText</text>
   </g>
 

@@ -33,6 +33,8 @@ flowchart TD
 | `src/command-adapter.js`    | Quarantine for deprecated `execCommand()` and `queryCommandState()` calls                      |
 | `src/commands.js`           | Built-in toolbar definitions and command dispatch                                              |
 | `src/selection.js`          | Visual/source selection capture and restoration                                                |
+| `src/inline-style.js`       | Range-based text formatting and color removal across inline and block boundaries              |
+| `src/source-highlight.js`   | Escaped syntax highlighting of the original source buffer                                     |
 | `src/history.js`            | Bounded debounced transactions and undo/redo                                                   |
 | `src/dialogs.js`            | Instance-local labelled modal dialogs and focus restoration                                    |
 | `src/status.js`             | Counters, autosave state, project attribution, and support link                                |
@@ -67,7 +69,7 @@ One instance owns:
 - `toolbar`: main formatting controls;
 - `editor`: generated visual `contenteditable` surface;
 - `sourceWrap`, `source`, gutter, and escaped highlight overlay;
-- optional status row, counters, attribution, and draft state;
+- status row, counters, attribution, and optional draft state;
 - tooltip, standard dialog, and find/replace dialog DOM;
 - listeners, timers, animation frames, managers, history, and plugin cleanup records.
 
@@ -111,7 +113,7 @@ Typing is debounced by `historyDebounceMs`; explicit commands/API/media/table/fi
 - theme controller for `theme`;
 - wrapper classes for `fancy`/`themeTransitions`;
 - toolbar rebuild for toolbar/headings/fonts/fontSizes;
-- status rebuild for counters, attribution/support URLs, and autosave visibility;
+- status rebuild for language and autosave visibility;
 - dimensions, labels, placeholder, source rows/preferences/highlighting;
 - history limits/debounce;
 - autosave reconfiguration;
@@ -155,7 +157,7 @@ Link, image, video, table, autosave restore, and find/replace interactions use g
 
 The source UI layers:
 
-1. a line-number gutter;
+1. a line-number gutter in unwrapped mode, updated only when the line count changes;
 2. an `aria-hidden` `<pre>` overlay containing escaped text and lightweight regex token spans;
 3. the actual labelled source `<textarea>` with a visible caret/selection.
 
@@ -176,7 +178,7 @@ The baseline cleaner is not a complete sanitizer. Source mode remains a trusted-
 
 `AutosaveManager` is opt-in local draft persistence. It normalizes boolean, numeric/legacy, and structured options; resolves caller storage or `window.localStorage`; debounces writes; tracks status; and emits state/save/restore/clear/error events.
 
-Generated default keys isolate current instances but contain per-instance identity and are not stable across reconstruction. Applications that want reload recovery must provide a stable key. `restore: true` opens the local restore dialog only when a stored draft differs from current content. Reconfiguration dismisses stale restore UI, and destroy cancels pending writes.
+Generated default keys isolate current instances but contain per-instance identity and are not stable across reconstruction. Applications that want reload recovery must provide a stable key. `restore: true` opens the local restore dialog only when a stored draft differs in content or editing mode. Reconfiguration dismisses stale restore UI, and destroy cancels pending writes.
 
 ## Extensions
 
@@ -198,15 +200,7 @@ Built-in/custom button definitions live in a shared exported registry. `addButto
 
 `site/` is the framework-free Pages source. Its script loads only local generated CSS/JavaScript, and the site uses local SVG assets and system font stacks—no remote widget, script, font, or analytics integration.
 
-Automated layers are:
-
-- 71 Node/JSDOM unit/regression tests in `test/`;
-- 18 Playwright E2E tests per Chromium, Firefox, WebKit, Mobile Chrome, and Tablet WebKit project (90 executions);
-- six axe scenarios per Chromium and Mobile Chrome project (12 checks).
-
-Current artifact validation measures 27.90 KiB JavaScript gzip and 4.57 KiB CSS gzip, and produces an exact 159,373-byte npm tarball containing 11 files.
-
-Exact current engine evidence is Chromium 151, Firefox 153, and WebKit 26.5. This is bounded automation, not latest-two, manual assistive-technology, WCAG, Lighthouse, or physical-device certification.
+Run `npm run check` to exercise the Node/JSDOM tests, distribution size limits, package contents, [browser matrix](browser-support.md) and [accessibility checks](accessibility.md). The package check verifies all 11 public files and loads the CommonJS, ESM and browser entry points.
 
 ## Current constraints
 

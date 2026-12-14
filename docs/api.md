@@ -1,8 +1,6 @@
 # API reference
 
-Status: current repository source and `index.d.ts`, package metadata `0.3.2`, reconciled 2026-07-28. The source is configured for the public package `@misztersoul/feathertext`; registry publication is a separate release operation and is not asserted by this reference. FeatherText is pre-1.0; pin an exact version and retest before production adoption.
-
-**A lightweight, free, framework-independent rich-text editor focused on speed, clarity, and practical customization.**
+This reference covers FeatherText `0.3.3` and its TypeScript declarations. Pin an exact version and test your integration before upgrading.
 
 ## Package entry points
 
@@ -165,13 +163,15 @@ History entries capture active HTML/source value, mode, selection, label, and ti
 
 | Option            | Type       | Default                   | Behavior                           |
 | ----------------- | ---------- | ------------------------- | ---------------------------------- |
-| `toolbar`         | `string[]` | full built-in list        | Item names; `"                     | "` starts a new group |
+| `toolbar`         | `string[]` | full built-in list        | A vertical bar (`\|`) starts a group |
 | `headings`        | `string[]` | `P`, `H1`…`H6`            | Format select entries              |
 | `fonts`           | `string[]` | eight common system fonts | Font-family choices                |
 | `fontSizes`       | `string[]` | `10px`…`36px`             | Font-size choices                  |
 | `tooltipOffset`   | `number`   | `14`                      | Local tooltip offset in pixels     |
 | `tableMaxRows`    | `number`   | `20`                      | Bounds insertion and row growth    |
 | `tableMaxColumns` | `number`   | `20`                      | Bounds insertion and column growth |
+
+Controls follow the configured order. Text color and highlighting each have a separate clear button. Editors up to 640 CSS pixels wide scroll their toolbar horizontally, including when embedded in a wider page. Source mode disables visual-only formatting commands.
 
 Unknown toolbar names are ignored unless a matching custom definition exists in `buttons`. The `P` format option maps to `formatBlock` with `div` in the current command implementation.
 
@@ -298,7 +298,7 @@ interface AutosaveOptions {
 | structured `key`      | generated per instance            | Storage key; provide a stable key for reload recovery       |
 | structured `debounce` | legacy/numeric value or `30000`   | Delay after change; `0` saves immediately                   |
 | structured `storage`  | `window.localStorage`             | Any object with `getItem`, `setItem`, `removeItem`          |
-| structured `restore`  | `false`                           | Offers a local restore dialog when a different draft exists |
+| structured `restore`  | `false`                           | Offers restoration when the saved content or editing mode differs |
 
 Draft shape:
 
@@ -315,16 +315,9 @@ Generated default keys isolate current instances but include random/per-instance
 
 ### Attribution and support
 
-| Option        | Type      | Default                                      | Behavior                                       |
-| ------------- | --------- | -------------------------------------------- | ---------------------------------------------- |
-| `attribution` | `boolean` | `true`                                       | Shows the project attribution area             |
-| `supportLink` | `boolean` | `true`                                       | Shows support icon when attribution is enabled |
-| `projectUrl`  | `string`  | `https://github.com/MiszterSoul/FeatherText` | Project destination                            |
-| `supportUrl`  | `string`  | `https://buymeacoffee.com/devpeter`          | Support destination                            |
+The footer always includes word and character counts, the [project link](https://github.com/MiszterSoul/FeatherText) and the [support link](https://buymeacoffee.com/devpeter). Each icon has a translated accessible name and tooltip. Both links open with `target="_blank"` and `rel="noopener noreferrer"`.
 
-Only safe absolute HTTP(S) external URLs are rendered. Links use `target="_blank"`, `rel="noopener noreferrer"`, accessible labels/titles, and inline current-color SVGs. Unsafe custom destinations are omitted.
-
-A status row is built when counters, attribution, or enabled autosave require it. `supportLink` does not display independently when `attribution` is false.
+The legacy `wordCount`, `charCount`, `attribution`, `supportLink`, `projectUrl` and `supportUrl` options are normalized to their canonical values. The footer also shows draft status when autosave is enabled.
 
 ### Plugins
 
@@ -384,7 +377,7 @@ Applies `sanitizeUntrustedHTML(html, { document: editor.document })`, then follo
 
 ### `pasteIntoSource(sourceText): this | false`
 
-Returns `false` when read-only/disabled. Empty input is a no-op returning the instance. Otherwise inserts at the source selection (or appends when an untouched `0,0` selection sits before existing source), updates visual/original state, commits one source transaction, notifies change, and schedules autosave. It does **not** sanitize.
+Returns `false` when read-only/disabled. Empty input is a no-op returning the instance. In visual mode it appends to the latest visual HTML. In source mode it replaces the selection or appends when the selection is `0,0`. It updates both surfaces and the backing field, records a transaction, notifies listeners and schedules autosave. It does **not** sanitize.
 
 ### `clear(): this`
 
@@ -400,7 +393,7 @@ Normal `FormData` and submission therefore read the hidden named textarea value.
 
 ### Form reset
 
-If the host belongs to a form, native `reset` is observed after the browser restores the control. FeatherText reloads that reset value into both surfaces, resets history, schedules autosave, emits `reset`, and preserves current source/visual mode.
+A cancelled form reset preserves content and history. Otherwise FeatherText observes the reset after the browser restores the control. FeatherText reloads that reset value into both surfaces, resets history, schedules autosave, emits `reset`, and preserves current source/visual mode.
 
 ### `focus(): this`
 
@@ -477,7 +470,7 @@ All return the instance:
 - `setPlaceholder(text)`;
 - `setHeight(value)`;
 - `setFancy(enabled)`;
-- `setAttribution(attribution, supportLink = currentValue)`.
+- `setAttribution(attribution, supportLink = currentValue)` is retained for compatibility. The footer stays visible.
 
 ## Modes and history
 
@@ -509,7 +502,7 @@ Toggles the wrapper `feather-fullscreen` class and `isFullscreen`, then emits `f
 
 ### `undo(): this` / `redo(): this`
 
-Flush pending typing, move through internal transactions where possible, restore current value/selection, synchronize state, and emit transaction/change effects.
+While read-only or disabled, these methods leave content and history unchanged. Otherwise they flush pending typing, move through internal transactions where possible, restore current value/selection, synchronize state, and emit transaction/change effects.
 
 ### `pushHistory(label?)`, `updateHistory(label?)`, `flushHistory()`
 
@@ -566,7 +559,7 @@ Starts/reconfigures draft autosave. If the supplied/default option is not enable
 
 ### `stopAutosave(): this`
 
-Cancels pending writes, stops scheduling, and sets state/message to disabled. It does not delete the existing draft or clear the configured autosave value; call `startAutosave()` to resume.
+Dismisses the restore prompt, cancels pending writes, stops scheduling, and sets the localized status to disabled. It does not delete the existing draft or clear the configured autosave value; call `startAutosave()` to resume.
 
 ### `clearSavedDraft(): this`
 
@@ -649,7 +642,7 @@ await editor.uploadImage(file, "Fallback alt");
 
 Image URLs allow HTTP(S) and relative paths, not `data:`. The dialog always offers alternative text and adds a file field when `imageUpload` exists. With that hook configured, users can also drop an image file onto the visual editor. The image is inserted at the drop position after the upload completes. Other dropped file types are left to the browser.
 
-`uploadImage` throws if no hook is configured or the hook fails/returns an unsafe URL. It preserves insertion selection across async work, toggles a loading class, and emits `imageupload` on success. It returns `false` without inserting if the editor is disabled, read-only, or destroyed before the upload completes.
+`uploadImage` throws if no hook is configured or the hook fails/returns an unsafe URL. Each upload preserves its insertion point, shows progress and emits `imageupload` on success. Cancelling the dialog discards late results. The application still controls the network request. It returns `false` without inserting if the editor is disabled, read-only, or destroyed before the upload completes.
 
 ### Videos
 
@@ -824,7 +817,7 @@ Use methods rather than mutating generated nodes/config when lifecycle synchroni
 
 - `history` is a fresh array of HTML/source values.
 - `historyIndex` is the active transaction index.
-- `statusBar` is `null` when counters, attribution, and autosave do not require it.
+- `statusBar` contains the permanent counters and attribution links.
 - `autosaveKey`/`autosaveState` reflect current manager configuration/state.
 - `sourceLanguage` controls display highlighting only.
 
@@ -894,7 +887,8 @@ This function is intentionally **not a complete sanitizer**.
 - Ctrl/Cmd+Z and Shift variant: undo/redo.
 - Ctrl/Cmd+Y: redo.
 - Ctrl+M: select bracket pair (the helper checks Control, not Command).
-- Tab/Shift+Tab: indent/outdent.
+- With smart tabs enabled, Tab indents and Shift+Tab outdents. Disable smart tabs for normal focus traversal.
+- Escape exits fullscreen or moves focus from the source textarea to the syntax selector.
 - Enter: preserve/add indentation around matching tags/brackets.
 - configured quote/bracket/tag auto-closing.
 
@@ -909,7 +903,7 @@ The implementation does not use browser `prompt()`.
 
 ## Browser and accessibility evidence
 
-Current automated evidence is 18 Playwright E2E tests each on Chromium 151, Firefox 153, WebKit 26.5, Mobile Chrome profile, and Tablet WebKit profile (90 total), plus 12 full-document axe checks.
+See [browser support](browser-support.md) and [accessibility](accessibility.md) for the automated coverage and manual testing limitations.
 
 That is bounded exact-version automation, not latest-two browser certification, manual assistive-technology evidence, WCAG conformance, physical-device certification, or a Lighthouse result. See [`browser-support.md`](browser-support.md) and [`accessibility.md`](accessibility.md).
 

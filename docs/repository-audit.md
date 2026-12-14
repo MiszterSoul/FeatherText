@@ -1,35 +1,20 @@
 # Repository audit
 
-Audit date: **2026-07-28**.
+## December 2026 review
 
-## Current state
+FeatherText 0.3.3 keeps the textarea-backed API and zero runtime dependencies. The release includes the following changes.
 
-The repository is organized around the canonical tracked directories `src/`, `site/`, `examples/`, `test/`, `tests/`, `benchmark/`, `scripts/`, `docs/`, and `.github/`.
+| Area | Finding and resolution |
+| --- | --- |
+| Toolbar | Color reset controls overlapped their swatches. Each now has its own hit area, keyboard focus and translated name. Narrow hosts scroll the toolbar independently. |
+| Formatting | A single span could wrap multiple paragraphs. Styling now targets individual text runs and preserves links and surrounding markup. |
+| Source mode | The highlighter could reprocess its own markup. Tokenization now operates on the original buffer, with shared typography for the overlay, textarea and gutter. Hidden buffers skip rendering. |
+| State | Fixed stale source insertion, cancelled form resets, restricted undo, reduced history limits and draft restoration across editing modes. |
+| Dialogs | Pending image results respect cancellation. Table controls reject fractional values. Find and replace preserves focus and uses current text offsets. |
+| Examples | Unified shared site styles, improved mobile navigation and provided feedback for storage errors, disabled operations and restored drafts. |
+| Distribution | Refreshed the development lockfile, retained package size limits and expanded automated coverage. |
 
-Release metadata agrees on:
-
-- package: `@misztersoul/feathertext`;
-- version: `0.3.2`;
-- default branch: `main`;
-- license: MIT;
-- runtime dependencies: none.
-
-The erroneous `0.4.0` release attempt, its temporary workflows, its tag, its release branch, and its release pull request were removed or closed. No open issue or pull request remained at the end of cleanup. Closed history is retained as normal GitHub history.
-
-## Release-readiness result
-
-The current source includes:
-
-- a null-safe tooltip pointer handler;
-- a permanent status footer with word and character counts;
-- icon-only canonical GitHub and Buy Me a Coffee links with accessible labels and hover tooltips;
-- English and Hungarian interface dictionaries;
-- `language: "en" | "hu"` configuration and runtime `setLanguage()` support;
-- updated TypeScript declarations, README, changelog, localization documentation, and regression coverage.
-
-The complete project check passed after these changes. That check includes linting, unit tests, production builds, size checks, exact package checks, Playwright browser tests, and accessibility tests.
-
-This audit does not claim npm publication. Registry publication must be verified independently after the publish workflow completes.
+See the [browser matrix](browser-support.md), [accessibility scope](accessibility.md) and [release checklist](releasing.md) for validation details and remaining manual checks.
 
 ## Canonical root inventory
 
@@ -94,8 +79,6 @@ Release-ready policy:
 - close resolved diagnostic issues;
 - do not delete historical closed issues or merged/closed pull-request records, because GitHub retains those records as project history;
 - do not leave temporary workflow files in `.github/workflows/`.
-
-At the completion of this audit, searches returned no open issue and no open pull request, and the stale Release Please branch no longer resolved.
 
 ## Package surface
 
