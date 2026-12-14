@@ -84,6 +84,10 @@ test("syntax highlighting always preserves the source buffer as visible text", (
   editor.toggleSource();
   for (const [language, text] of [
     ["html", '<a href="/page?x=3&amp;y=4" class="link">Hi</a>\n<!-- <i> -->'],
+    ["html", '<p data-value="a > b"><em>hi</em></p>\n<!-- unfinished'],
+    ["html", '<img alt="in progress'],
+    ["html", '<a' + '-'.repeat(24000)],
+    ["html", '<!--'.repeat(12000)],
     ["xml", '<item value="x > y">42</item>'],
     ["css", '/* 12px */ .name { color: red; content: "<a>"; }'],
     ["javascript", 'const message = "class = 2"; // hello\nlet a = 1;'],

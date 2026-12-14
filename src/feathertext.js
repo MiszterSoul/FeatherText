@@ -1925,7 +1925,7 @@ export default class FeatherText {
       this.syncSourceScroll();
       return;
     }
-    this.codeOverlay.innerHTML = highlightSourceText(text, this.sourceLanguage);
+    highlightSourceText(this.codeOverlay, text, this.sourceLanguage);
     this.sourceWrap.dataset.highlight = "syntax";
     this.syncSourceScroll();
   }

@@ -158,7 +158,7 @@ Link, image, video, table, autosave restore, and find/replace interactions use g
 The source UI layers:
 
 1. a line-number gutter in unwrapped mode, updated only when the line count changes;
-2. an `aria-hidden` `<pre>` overlay containing escaped text and lightweight regex token spans;
+2. an `aria-hidden` `<pre>` overlay built from text nodes and token spans, without interpreting the source as HTML;
 3. the actual labelled source `<textarea>` with a visible caret/selection.
 
 The language selector changes presentation among HTML, CSS, JavaScript, XML, and JSON. It does not parse, validate, format, execute, or make source safe. Above `sourceHighlightThreshold`, the overlay falls back to escaped plain text to avoid constructing many token nodes.
@@ -210,7 +210,7 @@ Run `npm run check` to exercise the Node/JSDOM tests, distribution size limits, 
 - Autosave is local storage/adaptor persistence, not a network save service, encryption layer, or conflict resolver.
 - Image upload is an application callback, not validation, hosting, or authorization.
 - The custom button and named plugin registries are module-level shared state.
-- Source syntax highlighting is regex presentation and can still consume main-thread work.
+- Source syntax highlighting runs on the main thread. The configurable threshold switches large buffers to plain text.
 - Fullscreen is a wrapper class, not the browser Fullscreen API.
 - Clipboard actions depend on browser permissions, secure context, and user activation.
 - No SSR/DOM-less construction contract is provided.

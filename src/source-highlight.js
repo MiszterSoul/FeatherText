@@ -1,49 +1,64 @@
-import { escapeHTML } from "./security.js";
-
-// Match the original buffer once. Re-tokenizing generated spans can turn
-// their class attributes into visible text and shift the caret.
-function tokenize(source, pattern, render) {
-  let html = "";
-  let offset = 0;
-  for (const match of source.matchAll(pattern)) {
-    html += escapeHTML(source.slice(offset, match.index)) + render(match);
-    offset = match.index + match[0].length;
-  }
-  return html + escapeHTML(source.slice(offset));
-}
-
-function token(type, text) {
-  return `<span class="tok-${type}">${escapeHTML(text)}</span>`;
-}
-
-function highlightMarkup(source) {
-  const tags = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][\w:-]*)((?:"[^"]*"|'[^']*'|[^"'<>])*)>/g;
-  const attributes = /"[^"]*"|'[^']*'|[a-zA-Z_:][\w:.-]*(?=\s*=)|\b\d+(?:\.\d+)?\b/g;
-  return tokenize(source, tags, ([raw, slash, name, rest]) => {
-    if (!name) return token("com", raw);
-    const attrs = tokenize(rest, attributes, ([value]) => {
-      if (/^["']/.test(value)) return token("str", value);
-      return token(/^\d/.test(value) ? "num" : "attr", value);
-    });
-    return `&lt;${slash}${token("tag", name)}${attrs}&gt;`;
-  });
-}
-
-const codeTokens = /(?<com>\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(?<str>`(?:[^`\\]|\\.)*`|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(?<num>\b(?:0x[\da-fA-F]+|\d+(?:\.\d+)?(?:e[+-]?\d+)?)\b)|(?<kw>\b(?:abstract|arguments|as|async|await|boolean|break|byte|case|catch|char|class|const|continue|debugger|default|delete|do|double|else|enum|export|extends|false|final|finally|float|for|from|function|goto|if|implements|import|in|instanceof|int|interface|let|long|native|new|null|of|package|private|protected|public|return|short|static|super|switch|synchronized|this|throw|throws|transient|true|try|typeof|var|void|volatile|while|with|yield)\b)/g;
-const cssTokens = /(?<com>\/\*[\s\S]*?\*\/)|(?<str>"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(?<kw>@[a-zA-Z-]+)|(?<attr>\b[a-zA-Z-]+(?=\s*:))|(?<num>\b\d+(?:\.\d+)?(?:px|em|rem|%|vh|vw)?)/g;
-
-export function highlightSourceText(source, language) {
-  if (language === "html" || language === "xml") return highlightMarkup(source);
-  const pattern = language === "css" ? cssTokens : codeTokens;
-  return tokenize(source, pattern, (match) => {
-    const { com, str, kw, attr } = match.groups;
-    if (com) return token("com", com);
-    if (str) {
-      const end = match.index + str.length;
-      const key = language === "json" && /^\s*:/.test(source.slice(end));
-      return token(key ? "attr" : "str", str);
+// Consume each tag and its attributes in order, even while the user is
+// typing an unfinished quote or comment. Never scan generated markup.
+function highlightMarkup(source, emit) {
+  const opening = /<!--|<\/?([a-zA-Z][\w:-]*)/g;
+  const attribute = /[<>]|"[^"]*(?:"|$)|'[^']*(?:'|$)|[\w:.-]+/g;
+  let tag;
+  while ((tag = opening.exec(source))) {
+    if (!tag[1]) {
+      const close = source.indexOf("-->", opening.lastIndex);
+      opening.lastIndex = close < 0 ? source.length : close + 3;
+      emit("com", tag.index, opening.lastIndex);
+      continue;
     }
-    if (kw) return token("kw", kw);
-    return token(attr ? "attr" : "num", match[0]);
-  });
+    emit("tag", opening.lastIndex - tag[1].length, opening.lastIndex);
+    attribute.lastIndex = opening.lastIndex;
+    let match;
+    while ((match = attribute.exec(source))) {
+      const value = match[0];
+      if (value === "<" || value === ">") break;
+      if (value.startsWith('"') || value.startsWith("'"))
+        emit("str", match.index, attribute.lastIndex);
+      else if (/^\d/.test(value)) emit("num", match.index, attribute.lastIndex);
+      else if (/^\s*=/.test(source.slice(attribute.lastIndex)))
+        emit("attr", match.index, attribute.lastIndex);
+    }
+    if (!match) break;
+    opening.lastIndex = match[0] === "<" ? match.index : attribute.lastIndex;
+  }
+}
+
+const codeTokens = /(?<com>\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$))|(?<str>`(?:[^`\\]|\\.)*`|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(?<num>\b(?:0x[\da-fA-F]+|\d+(?:\.\d+)?(?:e[+-]?\d+)?)\b)|(?<kw>\b(?:abstract|arguments|as|async|await|boolean|break|byte|case|catch|char|class|const|continue|debugger|default|delete|do|double|else|enum|export|extends|false|final|finally|float|for|from|function|goto|if|implements|import|in|instanceof|int|interface|let|long|native|new|null|of|package|private|protected|public|return|short|static|super|switch|synchronized|this|throw|throws|transient|true|try|typeof|var|void|volatile|while|with|yield)\b)/g;
+const cssTokens = /(?<com>\/\*[\s\S]*?(?:\*\/|$))|(?<str>"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(?<kw>@[a-zA-Z-]+)|(?<attr>\b[a-zA-Z-]+(?=\s*:))|(?<num>\b\d+(?:\.\d+)?(?:px|em|rem|%|vh|vw)?)/g;
+
+export function highlightSourceText(overlay, source, language) {
+  const doc = overlay.ownerDocument;
+  const fragment = doc.createDocumentFragment();
+  let offset = 0;
+  const emit = (type, start, end) => {
+    if (start > offset) fragment.append(source.slice(offset, start));
+    const span = doc.createElement("span");
+    span.className = "tok-" + type;
+    span.textContent = source.slice(start, end);
+    fragment.appendChild(span);
+    offset = end;
+  };
+
+  if (language === "html" || language === "xml") highlightMarkup(source, emit);
+  else {
+    const pattern = language === "css" ? cssTokens : codeTokens;
+    for (const match of source.matchAll(pattern)) {
+      const end = match.index + match[0].length;
+      const { com, str, kw, attr } = match.groups;
+      const key = str && language === "json" && /^\s*:/.test(source.slice(end));
+      let type = "num";
+      if (com) type = "com";
+      else if (attr || key) type = "attr";
+      else if (str) type = "str";
+      else if (kw) type = "kw";
+      emit(type, match.index, end);
+    }
+  }
+  if (offset < source.length) fragment.append(source.slice(offset));
+  overlay.replaceChildren(fragment);
 }
