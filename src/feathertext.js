@@ -13,18 +13,22 @@ import {
 } from "./config.js";
 import { clearRangeColor, styleRange } from "./inline-style.js";
 import { highlightSourceText } from "./source-highlight.js";
-import { iconMarkup } from "./icons.js";
+import { textModel } from "./text-model.js";
+import { editorIcons } from "./icons.js";
 import { translate } from "./i18n.js";
 import { buttons, CommandManager } from "./commands.js";
 import { CommandCompatibilityAdapter } from "./command-adapter.js";
 import { SelectionManager } from "./selection.js";
 import { TransactionHistory } from "./history.js";
 import { DialogManager } from "./dialogs.js";
-import { buildStatus, shouldBuildStatus } from "./status.js";
+import { buildSourceToolbar, buildToolbar, labelButton, setPressed, SOURCE_SETTINGS } from "./toolbar.js";
+import { buildStatus } from "./status.js";
 import { ThemeController } from "./theme.js";
 import { FindReplaceManager } from "./find-replace.js";
 import { AutosaveManager, isAutosaveEnabled } from "./autosave.js";
 import {
+  containsHTMLTag,
+  decodeHTMLEntities,
   escapeHTML,
   htmlToText,
   isSafeUrl,
@@ -59,26 +63,26 @@ const STATEFUL_TOOLBAR_KEYS = new Set([
   "fontSizes",
   "language",
 ]);
-const STATUS_KEYS = new Set([
-  "wordCount",
-  "charCount",
-  "attribution",
-  "supportLink",
-  "projectUrl",
-  "supportUrl",
-  "autosave",
-  "language",
+const READ_ONLY_COMMANDS = new Set(["copy", "find", "fullscreen", "source"]);
+const DISCRETE_INPUTS = new Set(["insertFromPaste", "insertFromDrop", "deleteByCut"]);
+const FORMAT_SHORTCUTS = new Map([
+  ["b", "bold"], ["i", "italic"], ["u", "underline"],
+  [",", "subscript"], [".", "superscript"],
 ]);
+function toolbarControls(bar) {
+  return [...bar.querySelectorAll("button:enabled, select:enabled")]
+    .filter((control) => !control.hidden && control.style.display !== "none");
+}
 const pluginRegistry = new Map();
 
 function valuesDiffer(left, right) {
-  if (Array.isArray(left) || Array.isArray(right))
-    return JSON.stringify(left) !== JSON.stringify(right);
-  if (left && right && typeof left === "object" && typeof right === "object") {
-    if (left.storage !== right.storage) return true;
-    return JSON.stringify(left) !== JSON.stringify(right);
-  }
-  return left !== right;
+  if (left === right) return false;
+  if (!left || !right || typeof left !== "object" || typeof right !== "object")
+    return true;
+  // Compare callbacks and storage adapters by identity. Options may be cyclic.
+  const keys = Object.keys(left);
+  return keys.length !== Object.keys(right).length ||
+    keys.some((key) => left[key] !== right[key]);
 }
 
 function clampInteger(value, minimum, maximum, fallback) {
@@ -131,18 +135,8 @@ export default class FeatherText {
     this._destroyed = false;
     this._lastNotifiedValue = null;
     this._originalDisplay = this.element.style.display;
-    this._initialValue = this.readOriginalValue();
+    const initialValue = this.readOriginalValue();
 
-    this.sourcePane = null;
-    this.sourceGutter = null;
-    this.sourceLanguageSelect = null;
-    this.sourceWrapToggle = null;
-    this.sourceSmartTabsToggle = null;
-    this.sourceAutoCloseToggle = null;
-    this.wordCountEl = null;
-    this.charCountEl = null;
-    this.saveStateEl = null;
-    this.statusBar = null;
     this.tooltipEl = null;
     this.tooltipAnchor = null;
     this.tooltipFrame = null;
@@ -175,13 +169,13 @@ export default class FeatherText {
     this.transactionHistory = new TransactionHistory({
       limit: this.config.historyLimit,
       delay: this.config.historyDebounceMs,
-      snapshot: (label) => this.createHistorySnapshot(label),
+      snapshot: (label, html) => this.createHistorySnapshot(label, html),
       restore: (entry, action) => this.restoreHistorySnapshot(entry, action),
       onChange: (detail) => this.emit("transaction", detail),
     });
 
     this.setupEvents();
-    this.setContent(this._initialValue, { history: false, notify: false });
+    this.setContent(initialValue, { history: false, notify: false });
     if (this.config.startInSource)
       this.setSourceMode(true, { focus: false, history: false });
     this.transactionHistory.reset("initial");
@@ -189,8 +183,7 @@ export default class FeatherText {
     this.autosaveManager.start();
     this.installConfiguredPlugins();
 
-    if (typeof this.config.onReady === "function")
-      this.invokeCallback("onReady", this);
+    this.invokeCallback("onReady", this);
     this.emit("ready", {});
   }
 
@@ -242,14 +235,11 @@ export default class FeatherText {
     this.applyPresentationOptions();
     this.applyDimensions();
 
-    this.toolbar = this.buildToolbar();
+    this.toolbar = buildToolbar(this);
     this.wrapper.appendChild(this.toolbar);
 
     this.editor = this.document.createElement("div");
     this.editor.className = "feather-editor";
-    this.editor.contentEditable = "true";
-    this.editor.setAttribute("contenteditable", "true");
-    this.editor.tabIndex = 0;
     this.editor.setAttribute(
       "placeholder",
       this.localizedConfigText("placeholder", "editor.placeholder"),
@@ -264,7 +254,7 @@ export default class FeatherText {
 
     this.sourceWrap = this.document.createElement("div");
     this.sourceWrap.className = "feather-source-wrap feather-hidden";
-    this.sourceHeader = this.buildSourceToolbar();
+    this.sourceHeader = buildSourceToolbar(this);
     this.sourceWrap.appendChild(this.sourceHeader);
 
     this.sourcePane = this.document.createElement("div");
@@ -302,10 +292,6 @@ export default class FeatherText {
   applyDimensions() {
     if (!this.wrapper) return;
     this.wrapper.style.setProperty(
-      "--feather-source-tab-size",
-      String(this.config.sourceTabSize || 4),
-    );
-    this.wrapper.style.setProperty(
       "--feather-min-height",
       this.resolveDimension(this.config.minHeight, "220px"),
     );
@@ -329,270 +315,9 @@ export default class FeatherText {
     else this.wrapper.style.removeProperty("--feather-height");
   }
 
-  buildToolbar() {
-    const bar = this.document.createElement("div");
-    bar.className = "feather-toolbar";
-    bar.setAttribute("role", "toolbar");
-    bar.setAttribute("aria-label", this.t("toolbar.label"));
-
-    this.toggleControls = [];
-    let group = null;
-    for (const item of this.config.toolbar) {
-      if (item === "|") {
-        group = null;
-        continue;
-      }
-      let control;
-      if (item === "format") control = this.createHeadingDropdown();
-      else if (item === "fontname") control = this.createFontDropdown();
-      else if (item === "fontsize") control = this.createFontSizeDropdown();
-      else if (item === "forecolor") control = this.createColorPicker("fore");
-      else if (item === "backcolor") control = this.createColorPicker("back");
-      else if (Object.hasOwn(buttons, item)) control = this.createToolbarButton(item);
-      else continue;
-      if (!group) {
-        group = this.document.createElement("div");
-        group.className = "feather-group";
-        bar.appendChild(group);
-      }
-      if (["bold", "italic", "underline", "strikethrough", "ul", "ol",
-        "alignleft", "aligncenter", "alignright", "alignjustify", "fullscreen", "source"].includes(item))
-        this.toggleControls.push(control);
-      group.appendChild(control);
-    }
-    return bar;
-  }
-
-  buildSourceToolbar() {
-    const bar = this.document.createElement("div");
-    bar.className = "feather-source-toolbar";
-    bar.id = `${this.id}_srcbar`;
-    bar.setAttribute("role", "toolbar");
-    bar.setAttribute("aria-label", this.t("source.label"));
-
-    const selectWrapper = this.document.createElement("div");
-    selectWrapper.className = "feather-select";
-    const select = this.document.createElement("select");
-    select.id = `${this.id}_lang`;
-    select.setAttribute("aria-label", this.t("source.syntaxMode"));
-    for (const language of ["html", "css", "javascript", "xml", "json"]) {
-      const option = this.document.createElement("option");
-      option.value = language;
-      option.textContent = language.toUpperCase();
-      select.appendChild(option);
-    }
-    select.value = this.sourceLanguage;
-    this.sourceLanguageSelect = select;
-    selectWrapper.dataset.featherTooltip = this.t("source.chooseSyntax");
-    selectWrapper.appendChild(select);
-    bar.appendChild(selectWrapper);
-
-    this.sourceWrapToggle = this.createToolbarToggleButton(
-      "wrap",
-      this.t("source.wrapLines"),
-      this.config.sourceWrapLines,
-    );
-    this.sourceWrapToggle.dataset.setting = "sourceWrapLines";
-    bar.appendChild(this.sourceWrapToggle);
-    this.sourceSmartTabsToggle = this.createToolbarToggleButton(
-      "braces",
-      this.t("source.smartTabs"),
-      this.config.sourceSmartTabs,
-    );
-    this.sourceSmartTabsToggle.dataset.setting = "sourceSmartTabs";
-    bar.appendChild(this.sourceSmartTabsToggle);
-    this.sourceAutoCloseToggle = this.createToolbarToggleButton(
-      "code",
-      this.t("source.autoCloseTags"),
-      this.config.sourceAutoClose,
-    );
-    this.sourceAutoCloseToggle.dataset.setting = "sourceAutoClose";
-    bar.appendChild(this.sourceAutoCloseToggle);
-    return bar;
-  }
-
-  createToolbarButton(name) {
-    const definition = buttons[name];
-    if (!definition) return null;
-    const control = this.document.createElement("button");
-    control.className = "feather-btn";
-    control.type = "button";
-    control.innerHTML = definition.icon;
-    const tip = this.t(
-      `toolbar.${name}`,
-      {},
-      definition.tip || definition.tooltip || name,
-    );
-    control.dataset.featherTooltip = tip;
-    control.dataset.command = name;
-    control.setAttribute("aria-label", tip);
-    control.addEventListener("mousedown", (event) => {
-      if (
-        !this.isMutationBlocked() ||
-        ["copy", "fullscreen", "source"].includes(name)
-      )
-        event.preventDefault();
-      this.saveSelection();
-    });
-    control.addEventListener("click", (event) => {
-      event.preventDefault();
-      this.exec(name, definition);
-    });
-    return control;
-  }
-
-  createToolbarToggleButton(iconName, label, pressed) {
-    const control = this.document.createElement("button");
-    control.type = "button";
-    control.className = "feather-btn feather-toggle-btn";
-    control.innerHTML = iconMarkup[iconName] || iconMarkup.code;
-    control.setAttribute("aria-label", label);
-    control.dataset.featherTooltip = label;
-    control.setAttribute("aria-pressed", pressed ? "true" : "false");
-    control.classList.toggle("is-active", !!pressed);
-    control.addEventListener("mousedown", (event) => event.preventDefault());
-    return control;
-  }
-
-  createHeadingDropdown() {
-    const wrapper = this.document.createElement("div");
-    wrapper.className = "feather-select";
-    wrapper.dataset.featherTooltip = this.t("format.paragraphFormat");
-    const select = this.document.createElement("select");
-    select.setAttribute("aria-label", this.t("format.paragraphFormat"));
-    for (const heading of this.config.headings || []) {
-      const option = this.document.createElement("option");
-      option.value = String(heading).toLowerCase();
-      option.textContent =
-        heading === "P"
-          ? this.t("format.paragraph")
-          : this.t("format.heading", { level: String(heading).slice(1) });
-      select.appendChild(option);
-    }
-    select.addEventListener("mousedown", () => this.saveSelection());
-    select.addEventListener("change", () => {
-      this.restoreSelection();
-      const value = select.value === "p" ? "div" : select.value;
-      this.commandManager.execute("formatBlock", value, {
-        label: "format:block",
-      });
-      this.updateToolbarState();
-      this.editor.focus();
-    });
-    wrapper.appendChild(select);
-    return wrapper;
-  }
-
-  createFontDropdown() {
-    return this.createStyleDropdown(
-      "fontname",
-      this.t("format.fontFamily"),
-      this.config.fonts,
-      "fontFamily",
-    );
-  }
-
-  createFontSizeDropdown() {
-    return this.createStyleDropdown(
-      "fontsize",
-      this.t("format.fontSize"),
-      this.config.fontSizes,
-      "fontSize",
-    );
-  }
-
-  createStyleDropdown(className, label, values, property) {
-    const wrapper = this.document.createElement("div");
-    wrapper.className = `feather-select feather-${className}`;
-    wrapper.dataset.featherTooltip = label;
-    const select = this.document.createElement("select");
-    select.setAttribute("aria-label", label);
-    const placeholder = this.document.createElement("option");
-    placeholder.value = "";
-    placeholder.textContent = label;
-    placeholder.disabled = true;
-    placeholder.selected = true;
-    select.appendChild(placeholder);
-    for (const value of values || []) {
-      const option = this.document.createElement("option");
-      option.value = value;
-      option.textContent = value;
-      if (property === "fontFamily") option.style.fontFamily = value;
-      select.appendChild(option);
-    }
-    select.addEventListener("mousedown", () => this.saveSelection());
-    select.addEventListener("change", () => {
-      this.restoreSelection();
-      if (this.applyInlineStyle(property, select.value))
-        this.commitMutation(`format:${property}`, { nativeInput: true });
-      this.editor.focus();
-    });
-    wrapper.appendChild(select);
-    return wrapper;
-  }
-
-  createColorPicker(kind) {
-    const wrapper = this.document.createElement("div");
-    wrapper.className = "feather-color";
-    const label = this.t(kind === "fore" ? "format.textColor" : "format.backgroundColor");
-    const clearLabel = this.t(
-      kind === "fore" ? "format.clearTextColor" : "format.clearBackgroundColor",
-    );
-    const input = this.document.createElement("input");
-    input.type = "color";
-    input.value = kind === "fore" ? "#000000" : "#ffff00";
-    input.tabIndex = -1;
-    input.setAttribute("aria-hidden", "true");
-    const trigger = this.document.createElement("button");
-    trigger.type = "button";
-    trigger.className = "feather-color-trigger";
-    trigger.setAttribute("aria-label", label);
-    trigger.dataset.featherTooltip = label;
-    trigger.setAttribute("aria-haspopup", "dialog");
-    trigger.innerHTML = iconMarkup[`${kind}color`];
-    const swatch = this.document.createElement("span");
-    swatch.className = "feather-swatch";
-    swatch.style.backgroundColor = input.value;
-    trigger.appendChild(swatch);
-    trigger.addEventListener("pointerdown", () => this.saveSelection());
-    trigger.addEventListener("click", (event) => {
-      event.preventDefault();
-      input.click();
-    });
-    input.addEventListener("change", () => {
-      if (this.isMutationBlocked() || this.isSource) return;
-      this.restoreSelection();
-      if (this.applyInlineStyle(kind === "fore" ? "color" : "backgroundColor", input.value))
-        this.commitMutation(`format:${kind}color`, { nativeInput: true });
-      this.editor.focus();
-      swatch.style.backgroundColor = input.value;
-    });
-    wrapper.append(input, trigger);
-
-    const clear = this.document.createElement("button");
-    clear.type = "button";
-    clear.className = "feather-clear-color";
-    clear.dataset.featherTooltip = clearLabel;
-    clear.setAttribute("aria-label", clearLabel);
-    clear.innerHTML = iconMarkup.clearColor;
-    clear.addEventListener("mousedown", (event) => {
-      event.preventDefault();
-      this.saveSelection();
-    });
-    clear.addEventListener("click", (event) => {
-      event.preventDefault();
-      this.restoreSelection();
-      if (this.clearColor(kind))
-        this.commitMutation(`format:clear-${kind}color`, { nativeInput: true });
-      this.editor.focus();
-    });
-    wrapper.appendChild(clear);
-    return wrapper;
-  }
-
   rebuildToolbar() {
     this.hideTooltip();
-    const replacement = this.buildToolbar();
+    const replacement = buildToolbar(this);
     this.toolbar.replaceWith(replacement);
     this.toolbar = replacement;
     this.applyInteractiveState();
@@ -604,10 +329,9 @@ export default class FeatherText {
     this.wordCountEl = null;
     this.charCountEl = null;
     this.saveStateEl = null;
-    if (!shouldBuildStatus(this.config)) return;
     this.statusBar = buildStatus(this);
     this.wrapper.appendChild(this.statusBar);
-    this.updateCounts();
+    if (this.autosaveManager) this.updateCounts();
     this.autosaveManager?.refreshStatus();
   }
 
@@ -616,6 +340,7 @@ export default class FeatherText {
     this.updateToolbarState();
     if (
       !this.dialogs?.active &&
+      !this.findReplaceManager?.active &&
       !["undo", "redo", "source", "fullscreen", "copy", "paste"].includes(name)
     )
       this.activeSurface().focus();
@@ -629,117 +354,93 @@ export default class FeatherText {
   }
 
   setupEvents() {
-    this.addManagedListener(this.wrapper, "focusin", (event) => {
-      if (this.wrapper.contains(event.target)) this._isFocusedWithin = true;
+    const listen = (target, type, handler, capture = false) => {
+      target.addEventListener(type, handler, capture);
+      this._managedListeners.push(() => target.removeEventListener(type, handler, capture));
+    };
+    listen(this.wrapper, "focusin", (event) => {
+      this._isFocusedWithin = true;
+      this.handleTooltipFocus(event.target, true, event.relatedTarget);
     });
-    this.addManagedListener(this.wrapper, "focusout", (event) => {
-      this._isFocusedWithin = !!(
-        event.relatedTarget && this.wrapper.contains(event.relatedTarget)
-      );
+    listen(this.wrapper, "focusout", (event) => {
+      this._isFocusedWithin = this.wrapper.contains(event.relatedTarget);
+      this.handleTooltipFocus(event.target, false, event.relatedTarget);
     });
-    this.addManagedListener(this.wrapper, "keydown", (event) =>
-      this.handleToolbarKeydown(event),
-    );
-    this.addManagedListener(this.wrapper, "keydown", (event) => {
-      if (event.key === "Escape" && !event.defaultPrevented && this.isFullscreen) {
+    listen(this.wrapper, "keydown", (event) => {
+      this.handleToolbarKeydown(event);
+      if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing && this.isFullscreen) {
         event.preventDefault();
         this.toggleFullscreen();
-        this.activeSurface().focus();
+        this.focus();
       }
     });
-    this.addManagedListener(this.wrapper, "mouseover", (event) =>
+    listen(this.wrapper, "mouseover", (event) =>
       this.handleTooltipPointer(event, true),
     );
-    this.addManagedListener(this.wrapper, "mouseout", (event) =>
+    listen(this.wrapper, "mouseout", (event) =>
       this.handleTooltipPointer(event, false),
     );
-    this.addManagedListener(this.wrapper, "focusin", (event) =>
-      this.handleTooltipFocus(event.target, true, event.relatedTarget),
-    );
-    this.addManagedListener(this.wrapper, "focusout", (event) =>
-      this.handleTooltipFocus(event.target, false, event.relatedTarget),
-    );
-    this.addManagedListener(this.wrapper, "scroll", () => this.hideTooltip(), true);
-    this.addManagedListener(this.window, "scroll", () => this.hideTooltip());
-    this.addManagedListener(this.window, "resize", () => this.hideTooltip());
-    this.addManagedListener(this.wrapper, "mouseleave", () =>
-      this.hideTooltip(),
-    );
+    const hide = () => this.hideTooltip();
+    listen(this.wrapper, "scroll", hide, true);
+    listen(this.window, "scroll", hide);
+    listen(this.window, "resize", hide);
+    listen(this.wrapper, "mouseleave", hide);
 
-    this.addManagedListener(this.editor, "beforeinput", (event) =>
-      this.handleBeforeInput(event),
-    );
-    this.addManagedListener(this.editor, "input", () =>
-      this.handleSurfaceInput("typing"),
-    );
-    this.addManagedListener(this.editor, "focus", () => {
-      this._isFocusedWithin = true;
-      if (typeof this.config.onFocus === "function")
+    for (const [surface, mode] of [[this.editor, "editor"], [this.source, "source"]]) {
+      surface.setAttribute("aria-keyshortcuts", "Alt+F10");
+      listen(surface, "beforeinput", (event) =>
+        this.handleBeforeInput(event),
+      );
+      listen(surface, "input", (event) =>
+        this.handleSurfaceInput(mode === "editor" ? "typing" : "source-typing", event.inputType),
+      );
+      listen(surface, "focus", () => {
+        this._isFocusedWithin = true;
         this.invokeCallback("onFocus", this);
-      this.emit("focus", { mode: "editor" });
-    });
-    this.addManagedListener(this.editor, "blur", () => {
-      this.transactionHistory.flush();
-      this.flushCountsUpdate();
-      this.dispatchOriginalChange();
-      if (typeof this.config.onBlur === "function")
+        this.emit("focus", { mode });
+      });
+      listen(surface, "blur", () => {
+        this.transactionHistory.flush();
+        this.flushCountsUpdate();
+        this.dispatchOriginalChange();
         this.invokeCallback("onBlur", this);
-      this.emit("blur", { mode: "editor" });
-    });
-    this.addManagedListener(this.editor, "paste", (event) =>
+        this.emit("blur", { mode });
+      });
+    }
+    listen(this.editor, "paste", (event) =>
       this.handlePaste(event),
     );
-    this.addManagedListener(this.editor, "dragover", (event) =>
+    listen(this.editor, "dragover", (event) =>
       this.handleImageDragOver(event),
     );
-    this.addManagedListener(this.editor, "drop", (event) =>
+    listen(this.editor, "drop", (event) =>
       this.handleImageDrop(event),
     );
-    this.addManagedListener(this.editor, "keydown", (event) =>
+    listen(this.editor, "keydown", (event) =>
       this.handleEditorKeydown(event),
     );
 
-    this.addManagedListener(this.document, "selectionchange", () => {
-      if (this.isSource || !this._isFocusedWithin) return;
+    listen(this.document, "selectionchange", () => {
+      if (this.isSource || !this._isFocusedWithin || !this.toggleControls.length) return;
       const selection = this.window?.getSelection?.();
       if (this.selectionManager.contains(selection?.anchorNode))
         this.updateToolbarState();
     });
 
-    this.addManagedListener(this.source, "beforeinput", (event) =>
-      this.handleBeforeInput(event),
-    );
-    this.addManagedListener(this.source, "input", () =>
-      this.handleSurfaceInput("source-typing"),
-    );
-    this.addManagedListener(this.source, "focus", () => {
-      this._isFocusedWithin = true;
-      if (typeof this.config.onFocus === "function")
-        this.invokeCallback("onFocus", this);
-      this.emit("focus", { mode: "source" });
-    });
-    this.addManagedListener(this.source, "blur", () => {
-      this.transactionHistory.flush();
-      this.flushCountsUpdate();
-      this.dispatchOriginalChange();
-      if (typeof this.config.onBlur === "function")
-        this.invokeCallback("onBlur", this);
-      this.emit("blur", { mode: "source" });
-    });
-    this.addManagedListener(this.source, "scroll", () =>
+    listen(this.source, "scroll", () =>
       this.syncSourceScroll(),
     );
-    this.addManagedListener(this.source, "keydown", (event) =>
+    listen(this.source, "keydown", (event) =>
       this.handleSourceKeydown(event),
     );
 
-    this.addManagedListener(this.sourceHeader, "click", (event) => {
+    listen(this.sourceHeader, "click", (event) => {
       const control = event.target.closest?.("button[data-setting]");
       if (!control) return;
       event.preventDefault();
       this.toggleSourceSetting(control.dataset.setting);
     });
-    this.addManagedListener(this.sourceLanguageSelect, "change", () => {
+    listen(this.sourceLanguageSelect, "change", () => {
       this.sourceLanguage = this.sourceLanguageSelect.value;
       this.highlightSource();
     });
@@ -751,7 +452,7 @@ export default class FeatherText {
     if (form) {
       this.form = form;
       const pendingResets = [];
-      this.addManagedListener(form, "reset", (event) => {
+      listen(form, "reset", (event) => {
         if (event.target !== form) return;
         pendingResets.push(event);
         if (this._resetTimer) return;
@@ -769,19 +470,6 @@ export default class FeatherText {
         }, 0);
       });
     }
-    this.updateSourceControlsState();
-  }
-
-  addManagedListener(target, type, handler, options) {
-    if (!target) return;
-    target.addEventListener(type, handler, options);
-    this._managedListeners.push({ target, type, handler, options });
-  }
-
-  removeManagedListeners() {
-    for (const { target, type, handler, options } of this._managedListeners)
-      target.removeEventListener(type, handler, options);
-    this._managedListeners = [];
   }
 
   handleBeforeInput(event) {
@@ -789,6 +477,7 @@ export default class FeatherText {
       event.preventDefault();
       return;
     }
+    if (DISCRETE_INPUTS.has(event.inputType)) this.flushHistory();
     if (event.inputType === "historyUndo" || event.inputType === "historyRedo") {
       if (!event.cancelable) return;
       event.preventDefault();
@@ -811,47 +500,74 @@ export default class FeatherText {
       event.inputType?.startsWith("delete")
     )
       return;
-    const selection = this.window.getSelection?.();
-    const selectedLength = selection?.toString?.().length || 0;
+    const selectedLength = this.getSelectedText().length;
     if (this.getText().length - selectedLength + event.data.length > maximum)
       event.preventDefault();
   }
 
-  handleSurfaceInput(label) {
-    if (this.isMutationBlocked()) return;
-    this.syncOriginal(this.getHTML(), { nativeInput: true });
-    this.scheduleCountsUpdate();
-    this.transactionHistory.schedule(label);
-    this.notifyChange(label);
-    if (this.isSource) this.scheduleSourceRefresh();
+  handleSurfaceInput(label, inputType) {
+    // Native commands can synchronously fire input before their final DOM edits.
+    if (this.isMutationBlocked() || this.commandManager.executing) return;
+    const typing = !DISCRETE_INPUTS.has(inputType);
+    this.commitMutation(typing ? label : inputType, { nativeInput: true, typing });
+  }
+
+  handleSharedShortcut(event) {
+    if (event.defaultPrevented || event.isComposing || this.config.disabled)
+      return true;
+    const mod = event.ctrlKey || event.metaKey;
+    if (event.altKey) {
+      if (!mod && !event.shiftKey && event.key === "F10") {
+        const first = (this.isSource && toolbarControls(this.sourceHeader)[0])
+          || toolbarControls(this.toolbar)[0];
+        if (first) {
+          event.preventDefault();
+          if (!this.isSource) this.saveSelection();
+          first.focus();
+        }
+      }
+      return true;
+    }
+    if (!mod) return false;
+    const key = event.key.toLowerCase();
+    if (key === "z" || (!event.shiftKey && (key === "f" || key === "y"))) {
+      event.preventDefault();
+      if (key === "f") this.openFindReplace();
+      else if (key === "y" || event.shiftKey) this.redo();
+      else this.undo();
+      return true;
+    }
+    return false;
   }
 
   handleEditorKeydown(event) {
-    if (event.ctrlKey || event.metaKey) {
-      const key = event.key.toLowerCase();
-      if (key === "f") {
-        event.preventDefault();
-        this.openFindReplace();
-      } else if (key === "z") {
-        event.preventDefault();
-        if (event.shiftKey) this.redo();
-        else this.undo();
-      } else if (key === "y") {
-        event.preventDefault();
-        this.redo();
-      } else if (key === "b" || key === "i" || key === "u") {
-        event.preventDefault();
-        const command = { b: "bold", i: "italic", u: "underline" }[key];
-        this.commandManager.execute(command, null, {
-          label: `shortcut:${command}`,
-        });
-      } else if (key === "k") {
-        event.preventDefault();
-        this.insertLink();
+    if (!this.handleSharedShortcut(event) && !this.isMutationBlocked()) {
+      if (event.key === "Tab") this.handleTableTab(event);
+      else if (event.ctrlKey || event.metaKey) {
+        const key = event.key.toLowerCase();
+        // Shifted number keys can produce different symbols on each layout.
+        const command = event.shiftKey
+          ? { Digit7: "insertOrderedList", Digit8: "insertUnorderedList" }[event.code]
+          : FORMAT_SHORTCUTS.get(key);
+        if (command) {
+          event.preventDefault();
+          this.commandManager.execute(command, null, { label: `shortcut:${command}` });
+          this.updateToolbarState();
+        } else if (!event.shiftKey && key === "k") {
+          event.preventDefault();
+          this.insertLink();
+        }
       }
     }
-    if (typeof this.config.onKeydown === "function")
-      this.invokeCallback("onKeydown", event, this);
+    this.invokeCallback("onKeydown", event, this);
+  }
+
+  linkPastedURL(text) {
+    if (!this.config.linkOnPaste || this.isSource || this.config.pasteMode === "text")
+      return false;
+    const url = text.trim();
+    return /^https?:\/\/(?!\/)[^\s\\]+$/i.test(url) &&
+      !!this.getSelectedText().trim() && !!this.insertLink(url);
   }
 
   handlePaste(event) {
@@ -896,6 +612,11 @@ export default class FeatherText {
     }
     if (typeof content === "string") content = { type: "text", content };
     if (!content) {
+      if (!payload.files.length && this.linkPastedURL(payload.text)) {
+        event.preventDefault();
+        this.invokePasteCallback(event, payload);
+        return true;
+      }
       const mode =
         this.config.pasteMode === "auto"
           ? this.config.sanitizePaste
@@ -1002,12 +723,12 @@ export default class FeatherText {
   }
 
   invokePasteCallback(event, payload) {
-    if (typeof this.config.onPaste === "function")
-      this.invokeCallback("onPaste", event, payload, this);
+    this.invokeCallback("onPaste", event, payload, this);
     this.emit("paste", { event, payload });
   }
 
   syncOriginal(value = this.getHTML(), { nativeInput = false } = {}) {
+    this._syncedValue = value;
     this.writeOriginalValue(value);
     if (nativeInput) {
       const EventConstructor = this.window?.Event || globalThis.Event;
@@ -1026,30 +747,34 @@ export default class FeatherText {
       );
   }
 
-  notifyChange(label, force = false) {
-    const html = this.getHTML();
+  notifyChange(label, html, force = false) {
+    if (this._destroyed || html !== this._syncedValue) return;
     if (!force && html === this._lastNotifiedValue) return;
     this._lastNotifiedValue = html;
-    if (typeof this.config.onChange === "function")
-      this.invokeCallback("onChange", html, this);
+    this.invokeCallback("onChange", html, this);
     this.emit("change", { html, label });
     this.autosaveManager?.schedule();
   }
 
   commitMutation(
     label = "change",
-    { nativeInput = false, notify = true } = {},
+    { nativeInput = false, notify = true, typing = false } = {},
   ) {
-    this.syncOriginal(this.getHTML(), { nativeInput });
+    const html = this.getHTML();
+    this.syncOriginal(html, { nativeInput });
+    // An input listener may have replaced the content or destroyed the editor.
+    if (this._destroyed || this._syncedValue !== html) return this;
+    if (this.isSource) this.scheduleSourceRefresh();
     this.scheduleCountsUpdate();
-    this.transactionHistory.commit(label);
-    if (notify) this.notifyChange(label);
+    if (typing) this.transactionHistory.schedule(label, html);
+    else this.transactionHistory.commit(label, html);
+    if (notify) this.notifyChange(label, html);
     return this;
   }
 
-  createHistorySnapshot(label) {
+  createHistorySnapshot(label, value = this.getHTML()) {
     return {
-      value: this.getHTML(),
+      value,
       mode: this.isSource ? "source" : "editor",
       selection: this.selectionManager.capture(this.isSource),
       label,
@@ -1066,7 +791,7 @@ export default class FeatherText {
     const surface = this.activeSurface();
     if (this.wrapper.contains(this.document.activeElement)) surface.focus();
     this.selectionManager.restore(entry.selection, this.isSource);
-    this.notifyChange(action, true);
+    this.notifyChange(action, entry.value, true);
   }
 
   pushHistory(label = "change") {
@@ -1097,11 +822,7 @@ export default class FeatherText {
     const sourceMode = this.isSource;
     const selection = this.window.getSelection?.();
     const sourceSelection = sourceMode ? this.selectionManager.capture(true) : null;
-    const currentRange = selection?.rangeCount ? selection.getRangeAt(0) : null;
-    const savedRange = currentRange &&
-      this.selectionManager.contains(currentRange.commonAncestorContainer)
-      ? currentRange.cloneRange()
-      : null;
+    const savedRange = !sourceMode && this.selectionManager.range(selection)?.cloneRange();
     return () => {
       if (this._destroyed || this.isMutationBlocked() || this.isSource !== sourceMode)
         return false;
@@ -1125,14 +846,8 @@ export default class FeatherText {
     if (typeof url === "string") return this.applyLink(url, text);
 
     const restorePoint = this.captureInsertionPoint();
-    const selection = this.window.getSelection?.();
     const anchor = this.isSource ? null : this.selectedAnchor();
-    const selectedText = this.isSource
-      ? this.source.value.slice(this.source.selectionStart, this.source.selectionEnd)
-      : this.selectionManager.contains(selection?.anchorNode) &&
-          this.selectionManager.contains(selection?.focusNode)
-        ? selection.toString()
-        : "";
+    const selectedText = this.getSelectedText();
     const current = anchor?.getAttribute("href") || "";
     const prefill =
       current ||
@@ -1175,18 +890,29 @@ export default class FeatherText {
   }
 
   selectedAnchor() {
-    const selection = this.window.getSelection?.();
-    if (!selection?.rangeCount) return null;
-    const node = selection.anchorNode || selection.focusNode;
-    return this.selectionManager.contains(node)
-      ? closestElement(node, "a", this.editor)
-      : null;
+    const range = this.selectionManager.range();
+    if (!range) return null;
+    const node = range.commonAncestorContainer;
+    if (
+      range.startContainer === range.endContainer &&
+      range.endOffset === range.startOffset + 1
+    ) {
+      const child = node.childNodes[range.startOffset];
+      if (child?.nodeName === "A") return child;
+    }
+    return closestElement(node, "a", this.editor);
+  }
+
+  _replaceSourceRange(value, start = this.source.selectionStart, end = this.source.selectionEnd, mode = "end") {
+    // Programmatic textarea replacements do not fire beforeinput.
+    this.flushHistory();
+    this.source.setRangeText(value, start, end, mode);
   }
 
   applySourceMutation(label) {
     replaceElementHTML(
       this.editor,
-      this.renderSourceToHTML(this.source.value),
+      this.source.value,
       { document: this.document },
     );
     if (this.isSource) this.sourceMutated(label);
@@ -1198,35 +924,13 @@ export default class FeatherText {
 
   insertMarkup(markup, label) {
     if (this.isSource) {
-      this.source.setRangeText(
-        markup,
-        this.source.selectionStart,
-        this.source.selectionEnd,
-        "end",
-      );
+      this._replaceSourceRange(markup);
       this.applySourceMutation(label);
       return true;
     }
-    const selection = this.window.getSelection?.();
-    const savedRange =
-      selection?.rangeCount &&
-      this.selectionManager.contains(
-        selection.getRangeAt(0).commonAncestorContainer,
-      )
-        ? selection.getRangeAt(0).cloneRange()
-        : null;
-    this.editor.focus();
-    if (selection) {
-      const range = savedRange?.startContainer?.isConnected
-        ? savedRange
-        : this.document.createRange();
-      if (range !== savedRange) {
-        range.selectNodeContents(this.editor);
-        range.collapse(false);
-      }
-      selection.removeAllRanges();
-      selection.addRange(range);
-    }
+    const restore = this.captureInsertionPoint();
+    this.focus();
+    if (!restore()) return false;
     return this.commandManager.execute("insertHTML", markup, { label });
   }
 
@@ -1234,46 +938,34 @@ export default class FeatherText {
     const safe = normalizeUserLink(value);
     if (!safe) return false;
     if (this.isSource) {
-      const selected = this.source.value.slice(
-        this.source.selectionStart,
-        this.source.selectionEnd,
-      );
-      const label = String(selected || text || safe);
+      const label = String(this.getSelectedText() || text || safe);
       this.insertMarkup(
         `<a href="${escapeHTML(safe)}" target="_blank" rel="noopener noreferrer">${escapeHTML(label)}</a>`,
         "link:insert-source",
       );
       return this;
     }
-    if (existingAnchor) {
-      if (!this.editor.contains(existingAnchor)) return false;
-      existingAnchor.setAttribute("href", safe);
-      existingAnchor.setAttribute("target", "_blank");
-      existingAnchor.setAttribute("rel", "noopener noreferrer");
-      this.commitMutation("link:update", { nativeInput: true });
-      return this;
-    }
-
-    const selection = this.window.getSelection?.();
-    const selectedText = this.selectionManager.contains(selection?.anchorNode) &&
-      this.selectionManager.contains(selection?.focusNode)
-      ? selection.toString()
-      : "";
-    if (selectedText) {
-      this.commandManager.execute("createLink", safe, {
-        label: "link:create",
-        record: false,
-      });
-      const anchor =
-        this.selectedAnchor() ||
-        [...this.editor.querySelectorAll("a")].find(
-          (candidate) => candidate.getAttribute("href") === safe,
-        );
-      if (anchor) {
+    if (existingAnchor || this.getSelectedText()) {
+      existingAnchor ||= this.selectedAnchor();
+      if (existingAnchor && !this.editor.contains(existingAnchor)) return false;
+      this.pushHistory("link:before");
+      let anchors = [existingAnchor];
+      if (!existingAnchor) {
+        // A temporary href prevents browsers from merging adjacent equal links.
+        // Commit once, after securing every link created across block boundaries.
+        const marker = `#${this.id}-${Math.random().toString(36).slice(2)}`;
+        this.commandManager.execute("createLink", marker, { record: false });
+        anchors = this.editor.querySelectorAll(`a[href="${marker}"]`);
+        if (!anchors.length) return false;
+      }
+      for (const anchor of anchors) {
+        anchor.setAttribute("href", safe);
         anchor.target = "_blank";
         anchor.rel = "noopener noreferrer";
       }
-      this.commitMutation("link:secure", { nativeInput: true });
+      this.commitMutation(existingAnchor ? "link:update" : "link:secure", {
+        nativeInput: true,
+      });
     } else {
       const label = String(text || safe);
       const markup = `<a href="${escapeHTML(safe)}" target="_blank" rel="noopener noreferrer">${escapeHTML(label)}</a>`;
@@ -1398,39 +1090,43 @@ export default class FeatherText {
     return this.insertMarkup(iframe, "video:insert") ? this : false;
   }
 
-  insertTable(rows, columns) {
+  insertTable(rows, columns, options = {}) {
     if (this.isMutationBlocked()) return false;
-    if (rows != null || columns != null) return this.applyTable(rows, columns);
+    if (rows != null || columns != null)
+      return this.applyTable(rows, columns, options);
     const restorePoint = this.captureInsertionPoint();
+    const dimension = (name, max) => ({
+      name,
+      label: this.t(`table.${name}`),
+      type: "number",
+      value: Math.min(3, max),
+      min: 1,
+      max,
+      step: 1,
+      required: true,
+    });
     return this.dialogs.open({
       title: this.t("table.insertTitle"),
       mutating: true,
       initialField: "rows",
       fields: [
+        dimension("rows", this.config.tableMaxRows),
+        dimension("columns", this.config.tableMaxColumns),
+        { name: "caption", label: this.t("table.caption") },
         {
-          name: "rows",
-          label: this.t("table.rows"),
-          type: "number",
-          value: Math.min(3, this.config.tableMaxRows),
-          min: 1,
-          max: this.config.tableMaxRows,
-          step: 1,
-          required: true,
+          name: "headerRow",
+          label: this.t("table.headerRow"),
+          type: "checkbox",
         },
         {
-          name: "columns",
-          label: this.t("table.columns"),
-          type: "number",
-          value: Math.min(3, this.config.tableMaxColumns),
-          min: 1,
-          max: this.config.tableMaxColumns,
-          step: 1,
-          required: true,
+          name: "headerColumn",
+          label: this.t("table.headerColumn"),
+          type: "checkbox",
         },
       ],
-      onConfirm: ({ rows: rowCount, columns: columnCount }) => {
+      onConfirm: (values) => {
         if (!restorePoint()) return false;
-        if (!this.applyTable(rowCount, columnCount))
+        if (!this.applyTable(values.rows, values.columns, values))
           throw new Error(
             this.t("table.dimensionError", {
               rows: this.config.tableMaxRows,
@@ -1442,7 +1138,7 @@ export default class FeatherText {
     });
   }
 
-  applyTable(rows, columns) {
+  applyTable(rows, columns, { caption, headerRow, headerColumn } = {}) {
     const rowCount = Number(rows);
     const columnCount = Number(columns);
     if (
@@ -1454,20 +1150,56 @@ export default class FeatherText {
       columnCount > this.config.tableMaxColumns
     )
       return false;
-    let table = "<table><tbody>";
-    for (let row = 0; row < rowCount; row += 1) {
-      table += "<tr>";
-      for (let column = 0; column < columnCount; column += 1)
-        table += "<td><br></td>";
-      table += "</tr>";
+    const title = escapeHTML(caption).trim();
+    let table = "<table>";
+    if (title) table += `<caption>${title}</caption>`;
+    if (headerRow) {
+      const headings = '<th scope="col"><br></th>'.repeat(columnCount);
+      table += `<thead><tr>${headings}</tr></thead>`;
     }
-    table += "</tbody></table><p><br></p>";
+    const label = headerColumn ? '<th scope="row"><br></th>' : "";
+    const data = "<td><br></td>".repeat(columnCount - (headerColumn ? 1 : 0));
+    const body = `<tr>${label}${data}</tr>`.repeat(rowCount - (headerRow ? 1 : 0));
+    table += `<tbody>${body}</tbody></table><p><br></p>`;
     return this.insertMarkup(table, "table:insert") ? this : false;
   }
 
   selectedTableCell() {
+    if (this.isSource || this.isMutationBlocked()) return null;
     const selection = this.window.getSelection?.();
-    return closestElement(selection?.anchorNode, "td, th", this.editor);
+    if (!this.selectionManager.contains(selection?.anchorNode)) return null;
+    const cell = closestElement(selection.anchorNode, "td, th, table", this.editor);
+    return cell?.cellIndex >= 0 && cell.contains(selection.focusNode) ? cell : null;
+  }
+
+  handleTableTab(event) {
+    if (
+      event.key !== "Tab" ||
+      event.cancelable === false ||
+      event.defaultPrevented ||
+      event.isComposing ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey
+    )
+      return false;
+    const cell = this.selectedTableCell();
+    const table = cell?.closest("table");
+    if (!table) return false;
+
+    // Native row and cell collections exclude any nested tables.
+    const row = cell.parentElement;
+    const step = event.shiftKey ? -1 : 1;
+    let next = row.cells[cell.cellIndex + step];
+    for (let i = row.rowIndex + step; !next && table.rows[i]; i += step) {
+      const { cells } = table.rows[i];
+      next = cells[event.shiftKey ? cells.length - 1 : 0];
+    }
+    if (next) {
+      if (!this.placeCaretIn(next)) return false;
+    } else if (event.shiftKey || !this.addTableRow("after", true)) return false;
+    event.preventDefault();
+    return true;
   }
 
   placeCaretIn(element) {
@@ -1479,100 +1211,120 @@ export default class FeatherText {
     range.collapse(true);
     selection.removeAllRanges();
     selection.addRange(range);
+    element.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     return true;
   }
 
-  addTableRow(position = "after") {
-    if (this.isMutationBlocked()) return false;
-    const cell = this.selectedTableCell();
-    const row = cell?.closest("tr");
-    const table = row?.closest("table");
-    if (!row || !table || table.rows.length >= this.config.tableMaxRows)
+  emptyTableCell(reference) {
+    const cell = this.document.createElement(reference?.localName || "td");
+    if (reference?.scope) cell.scope = reference.scope;
+    cell.appendChild(this.document.createElement("br"));
+    return cell;
+  }
+
+  canGrowTable(table, row, position) {
+    if (!table || table.rows.length + (row ? 1 : 0) > this.config.tableMaxRows)
       return false;
-    const clone = row.cloneNode(false);
-    const count = row.cells.length || 1;
-    for (let index = 0; index < count; index += 1) {
-      const nextCell = this.document.createElement(
-        row.cells[index]?.tagName?.toLowerCase() === "th" ? "th" : "td",
-      );
-      nextCell.appendChild(this.document.createElement("br"));
-      clone.appendChild(nextCell);
+    // Count occupied columns in each row, including cells spanning from above.
+    const rows = [...table.rows];
+    const inserted = row ? row.rowIndex + (position === "before" ? 0 : 1) : -1;
+    if (row) rows.splice(inserted, 0, row);
+    const widths = Array(rows.length).fill(row ? 0 : 1);
+    for (const [index, current] of rows.entries()) {
+      for (const cell of current.cells) {
+        const span = index === inserted ? 1 : cell.rowSpan || rows.length;
+        for (let i = index; i < index + span; i += 1) {
+          if (rows[i]?.parentElement !== current.parentElement) break;
+          widths[i] += cell.colSpan;
+          if (widths[i] > this.config.tableMaxColumns) return false;
+        }
+      }
     }
-    if (position === "before") row.before(clone);
+    return true;
+  }
+
+  addTableRow(position = "after", moveCaret = false) {
+    const row = this.selectedTableCell()?.closest("tr");
+    const table = row?.closest("table");
+    if (!this.canGrowTable(table, row, position)) return false;
+    this.pushHistory("typing");
+    // Inserting after the last column header starts a new body row.
+    const startBody =
+      position !== "before" && row.parentElement === table.tHead &&
+      row.sectionRowIndex === table.tHead.rows.length - 1;
+    const body = startBody ? table.tBodies[0] || table.createTBody() : null;
+    const template = body ? [...body.rows].find((item) => item.cells.length) : row;
+    const clone = template?.cloneNode(false) || this.document.createElement("tr");
+    clone.removeAttribute("id");
+    for (const cell of (template || row).cells) {
+      const next = this.emptyTableCell(template ? cell : null);
+      if (cell.colSpan > 1) next.colSpan = cell.colSpan;
+      clone.appendChild(next);
+    }
+    if (body) body.prepend(clone);
+    else if (position === "before") row.before(clone);
     else row.after(clone);
-    this.commitMutation("table:add-row", { nativeInput: true });
-    return this;
+    if (moveCaret) this.placeCaretIn(clone.cells[0]);
+    return this.commitMutation("table:add-row", { nativeInput: true });
   }
 
   deleteTableRow() {
-    if (this.isMutationBlocked()) return false;
     const row = this.selectedTableCell()?.closest("tr");
     const table = row?.closest("table");
     if (!row || !table) return false;
-    const survivingRow = row.nextElementSibling || row.previousElementSibling;
+    this.pushHistory("typing");
+    const survivingRow = table.rows[row.rowIndex + 1] || table.rows[row.rowIndex - 1];
     if (table.rows.length <= 1) table.remove();
     else {
       row.remove();
       this.placeCaretIn(survivingRow?.cells?.[0]);
     }
-    this.commitMutation("table:delete-row", { nativeInput: true });
-    return this;
+    return this.commitMutation("table:delete-row", { nativeInput: true });
   }
 
   addTableColumn(position = "after") {
-    if (this.isMutationBlocked()) return false;
     const selected = this.selectedTableCell();
     const table = selected?.closest("table");
-    if (!selected || !table) return false;
+    if (!this.canGrowTable(table)) return false;
+    this.pushHistory("typing");
     const selectedIndex = selected.cellIndex;
-    const maximum = Math.max(...[...table.rows].map((row) => row.cells.length));
-    if (maximum >= this.config.tableMaxColumns) return false;
     for (const row of table.rows) {
       const reference =
         row.cells[Math.min(selectedIndex, row.cells.length - 1)];
-      const cell = this.document.createElement(
-        reference?.tagName?.toLowerCase() === "th" ? "th" : "td",
-      );
-      cell.appendChild(this.document.createElement("br"));
+      const cell = this.emptyTableCell(reference?.scope === "row" ? null : reference);
       if (!reference) row.appendChild(cell);
       else if (position === "before") reference.before(cell);
       else reference.after(cell);
     }
-    this.commitMutation("table:add-column", { nativeInput: true });
-    return this;
+    return this.commitMutation("table:add-column", { nativeInput: true });
   }
 
   deleteTableColumn() {
-    if (this.isMutationBlocked()) return false;
     const selected = this.selectedTableCell();
     const table = selected?.closest("table");
     if (!selected || !table) return false;
+    this.pushHistory("typing");
     const index = selected.cellIndex;
     const survivingCell =
       selected.nextElementSibling || selected.previousElementSibling;
     for (const row of table.rows) row.cells[index]?.remove();
     if (![...table.rows].some((row) => row.cells.length)) table.remove();
     else this.placeCaretIn(survivingCell);
-    this.commitMutation("table:delete-column", { nativeInput: true });
-    return this;
+    return this.commitMutation("table:delete-column", { nativeInput: true });
   }
 
   deleteTable() {
-    if (this.isMutationBlocked()) return false;
     const table = this.selectedTableCell()?.closest("table");
     if (!table) return false;
+    this.pushHistory("typing");
     table.remove();
-    this.commitMutation("table:delete", { nativeInput: true });
-    return this;
+    return this.commitMutation("table:delete", { nativeInput: true });
   }
 
   insertCode() {
     if (this.isMutationBlocked()) return false;
     if (this.isSource) {
-      const selected = this.source.value.slice(
-        this.source.selectionStart,
-        this.source.selectionEnd,
-      );
+      const selected = this.getSelectedText();
       this.insertMarkup(
         `<code>${escapeHTML(selected || "code")}</code>`,
         "code:insert-source",
@@ -1622,21 +1374,18 @@ export default class FeatherText {
       this.renderGutter();
       this.highlightSource();
     } else {
-      const applied = replaceElementHTML(
-        this.editor,
-        this.renderSourceToHTML(this.source.value),
-        { document: this.document },
-      );
-      this.source.value = applied;
+      const source = this.source.value;
+      const changed = source !== this.editor.innerHTML;
+      const applied = changed ? replaceElementHTML(this.editor, source) : source;
+      if (applied !== source) this.source.value = applied;
       this.sourceWrap.classList.add("feather-hidden");
       this.editor.classList.remove("feather-hidden");
       this.isSource = false;
       this.syncOriginal(applied);
-      this.flushCountsUpdate();
+      if (changed || this._countDebounceTimer) this.flushCountsUpdate();
       if (options.history !== false)
-        this.transactionHistory?.commit("source:apply");
+        this.transactionHistory?.commit("source:apply", applied);
     }
-    this.updateSourceControlsState();
     this.applyInteractiveState();
     this.autosaveManager?.schedule();
     if (
@@ -1650,30 +1399,18 @@ export default class FeatherText {
   }
 
   renderSourceToHTML(sourceText) {
-    return typeof sourceText === "string" ? sourceText : "";
+    if (typeof sourceText !== "string") return "";
+    if (!sourceText.includes("&") || containsHTMLTag(sourceText)) return sourceText;
+    const decoded = decodeHTMLEntities(sourceText);
+    return containsHTMLTag(decoded) ? decoded : sourceText;
   }
 
   handleSourceKeydown(event) {
-    if (event.isComposing) return;
+    if (this.handleSharedShortcut(event)) return;
     if (event.key === "Escape" && !this.isFullscreen && !this.config.disabled) {
       event.preventDefault();
-      this.sourceLanguageSelect.focus();
-      return;
-    }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
-      event.preventDefault();
-      this.openFindReplace();
-      return;
-    }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
-      event.preventDefault();
-      if (event.shiftKey) this.redo();
-      else this.undo();
-      return;
-    }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") {
-      event.preventDefault();
-      this.redo();
+      if (this.sourceLanguageSelect.disabled) toolbarControls(this.toolbar)[0]?.focus();
+      else this.sourceLanguageSelect.focus();
       return;
     }
     if (this.isMutationBlocked()) return;
@@ -1682,6 +1419,7 @@ export default class FeatherText {
       this.selectBracketPair();
       return;
     }
+    if (event.metaKey || event.ctrlKey) return;
     if (event.key === "Tab" && this.config.sourceSmartTabs) {
       event.preventDefault();
       this.handleSourceTab(event.shiftKey);
@@ -1692,24 +1430,14 @@ export default class FeatherText {
       this.handleSourceEnter();
       return;
     }
-    if (
-      !this.config.sourceAutoClose ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.altKey
-    )
-      return;
+    if (!this.config.sourceAutoClose) return;
     if (event.key === ">") {
       if (this.handleSourceTagClose()) event.preventDefault();
     } else if (event.key.length === 1) this.handleSourcePair(event);
   }
 
   sourceMutated(label) {
-    this.syncOriginal(this.source.value, { nativeInput: true });
-    this.scheduleSourceRefresh();
-    this.scheduleCountsUpdate();
-    this.transactionHistory.commit(label);
-    this.notifyChange(label);
+    this.commitMutation(label, { nativeInput: true });
   }
 
   handleSourcePair(event) {
@@ -1722,12 +1450,7 @@ export default class FeatherText {
       return false;
     event.preventDefault();
     const start = this.source.selectionStart;
-    this.source.setRangeText(
-      event.key + close,
-      start,
-      this.source.selectionEnd,
-      "end",
-    );
+    this._replaceSourceRange(event.key + close);
     this.source.setSelectionRange(start + 1, start + 1);
     this.sourceMutated("source:pair");
     return true;
@@ -1744,7 +1467,7 @@ export default class FeatherText {
     const sliceEnd = lineEnd === -1 ? value.length : lineEnd;
     const block = value.slice(lineStart, sliceEnd);
     if (!outdent && start === end) {
-      textarea.setRangeText(indentUnit, start, end, "end");
+      this._replaceSourceRange(indentUnit);
       this.sourceMutated("source:indent");
       return;
     }
@@ -1757,7 +1480,7 @@ export default class FeatherText {
         return line.replace(/^ {1,4}/, "");
       })
       .join("\n");
-    textarea.setRangeText(changed, lineStart, sliceEnd, "select");
+    this._replaceSourceRange(changed, lineStart, sliceEnd, "select");
     const delta = changed.length - block.length;
     if (start === end) {
       const next = outdent
@@ -1796,7 +1519,7 @@ export default class FeatherText {
     const extra = /[\[{(]\s*$/.test(before) || matchingTags;
     const nextIndent = baseIndent + (extra ? indentUnit : "");
     const trailing = matchingTags ? `\n${baseIndent}` : "";
-    textarea.setRangeText(`\n${nextIndent}${trailing}`, start, end, "end");
+    this._replaceSourceRange(`\n${nextIndent}${trailing}`);
     const caret = start + 1 + nextIndent.length;
     textarea.setSelectionRange(caret, caret);
     this.sourceMutated("source:newline");
@@ -1816,7 +1539,7 @@ export default class FeatherText {
       return false;
     const start = textarea.selectionStart;
     const closing = `></${tagName}>`;
-    textarea.setRangeText(closing, start, textarea.selectionEnd, "end");
+    this._replaceSourceRange(closing);
     textarea.setSelectionRange(start + 1, start + 1);
     this.sourceMutated("source:close-tag");
     return true;
@@ -1852,34 +1575,17 @@ export default class FeatherText {
       "--feather-source-tab-size",
       String(this.config.sourceTabSize || 4),
     );
-    for (const [control, active] of [
-      [this.sourceWrapToggle, this.config.sourceWrapLines],
-      [this.sourceSmartTabsToggle, this.config.sourceSmartTabs],
-      [this.sourceAutoCloseToggle, this.config.sourceAutoClose],
-    ]) {
-      if (!control) continue;
-      control.classList.toggle("is-active", !!active);
-      control.setAttribute("aria-pressed", active ? "true" : "false");
-    }
+    for (const control of this.sourceToggles)
+      setPressed(control, this.config[control.dataset.setting]);
   }
 
   toggleSourceSetting(setting) {
-    if (
-      !["sourceWrapLines", "sourceSmartTabs", "sourceAutoClose"].includes(
-        setting,
-      )
-    )
-      return this;
+    if (!Object.hasOwn(SOURCE_SETTINGS, setting)) return this;
     this.config[setting] = !this.config[setting];
     this.applySourcePreferences();
     this.scheduleSourceRefresh();
     this.emit("configchange", { changed: [setting], config: this.getConfig() });
     return this;
-  }
-
-  updateSourceControlsState() {
-    if (this.sourceHeader)
-      this.sourceHeader.style.display = this.isSource ? "flex" : "none";
   }
 
   scheduleSourceRefresh() {
@@ -1893,11 +1599,10 @@ export default class FeatherText {
   }
 
   syncSourceScroll() {
-    if (this.sourceGutter) this.sourceGutter.scrollTop = this.source.scrollTop;
-    if (this.codeOverlay) {
-      this.codeOverlay.scrollTop = this.source.scrollTop;
-      this.codeOverlay.scrollLeft = this.source.scrollLeft;
-    }
+    const { scrollTop, scrollLeft } = this.source;
+    this._hasSourceScroll = scrollTop !== 0 || scrollLeft !== 0;
+    this.sourceGutter.scrollTop = this.codeOverlay.scrollTop = scrollTop;
+    this.codeOverlay.scrollLeft = scrollLeft;
   }
 
   renderGutter() {
@@ -1914,20 +1619,17 @@ export default class FeatherText {
 
   highlightSource() {
     if (!this.codeOverlay) return;
-    const text = this.source?.value || "";
-    const threshold = Math.max(
-      0,
-      Number(this.config.sourceHighlightThreshold) || 0,
-    );
-    if (threshold && text.length > threshold) {
-      this.codeOverlay.textContent = text;
-      this.sourceWrap.dataset.highlight = "plain";
-      this.syncSourceScroll();
-      return;
-    }
-    highlightSourceText(this.codeOverlay, text, this.sourceLanguage);
-    this.sourceWrap.dataset.highlight = "syntax";
-    this.syncSourceScroll();
+    const text = this.source.value;
+    const threshold = Number(this.config.sourceHighlightThreshold);
+    const plain = threshold > 0 && text.length > threshold;
+    const language = plain ? null : this.sourceLanguage;
+    if (language === this._highlightLanguage && text === this._highlightText) return;
+    this._highlightLanguage = language;
+    this._highlightText = text;
+    if (plain) this.codeOverlay.textContent = text;
+    else highlightSourceText(this.codeOverlay, text, language);
+    this.sourceWrap.dataset.highlight = plain ? "plain" : "syntax";
+    if (this._hasSourceScroll) this.syncSourceScroll();
   }
 
   selectBracketPair() {
@@ -1968,15 +1670,14 @@ export default class FeatherText {
 
   updateCounts() {
     if (!this.statusBar) return;
-    let text;
-    if (this.isSource) {
-      text = htmlToText(this.source.value, { document: this.document });
-    } else text = this.getText();
-    if (this.wordCountEl)
-      this.wordCountEl.textContent = String(
-        text.trim().split(/\s+/).filter(Boolean).length,
-      );
-    if (this.charCountEl) this.charCountEl.textContent = String(text.length);
+    const text = this.getText();
+    const words = /\S+/g;
+    let count = 0;
+    while (words.test(text)) count++;
+    if (this.wordCountEl.textContent !== String(count))
+      this.wordCountEl.textContent = count;
+    if (this.charCountEl.textContent !== String(text.length))
+      this.charCountEl.textContent = text.length;
   }
 
   scheduleCountsUpdate() {
@@ -2010,27 +1711,24 @@ export default class FeatherText {
     return this.selectionManager?.contains(node) || false;
   }
 
-  updateToolbarState() {
+  updateToolbarState(query = true) {
     for (const control of this.toggleControls) {
       const name = control.dataset.command;
       let active;
       if (name === "source") active = this.isSource;
       else if (name === "fullscreen") active = this.isFullscreen;
-      else active = !this.isSource && this.commandManager.queryState(buttons[name].cmd);
-      if (control.getAttribute("aria-pressed") !== String(active)) {
-        control.classList.toggle("is-active", active);
-        control.setAttribute("aria-pressed", String(active));
-      }
+      else active = query && !this.isSource && this.commandManager.queryState(buttons[name].cmd);
+      setPressed(control, active);
     }
   }
 
   editSelection(edit) {
     if (this.isMutationBlocked() || this.isSource) return false;
     const selection = this.window.getSelection?.();
-    if (!selection?.rangeCount) return false;
-    const range = selection.getRangeAt(0).cloneRange();
-    if (!this.selectionManager.contains(range.commonAncestorContainer) || !edit(range))
-      return false;
+    const range = this.selectionManager.range(selection)?.cloneRange();
+    if (!range) return false;
+    this.transactionHistory.flush();
+    if (!edit(range)) return false;
     this.editor.focus();
     selection.removeAllRanges();
     selection.addRange(range);
@@ -2055,45 +1753,28 @@ export default class FeatherText {
   }
 
   async copyAction() {
-    if (this.isSource) {
-      const selection =
-        this.source.value.slice(
-          this.source.selectionStart,
-          this.source.selectionEnd,
-        ) || this.source.value;
-      try {
-        await this.window.navigator?.clipboard?.writeText(selection);
-      } catch (error) {
-        this.reportError("clipboard:copy", error);
-      }
+    const selected = this.getSelectedText();
+    if (!this.isSource && selected && this.commandManager.execute("copy", null, { mutating: false }))
       return this;
-    }
-    const copied = this.commandManager.execute("copy", null, {
-      mutating: false,
-    });
-    if (!copied && this.window.navigator?.clipboard?.writeText) {
-      const text = this.window.getSelection?.().toString() || this.getText();
-      try {
-        await this.window.navigator.clipboard.writeText(text);
-      } catch (error) {
-        this.reportError("clipboard:copy", error);
-      }
+    try {
+      const text = selected || (this.isSource ? this.source.value : this.getText());
+      await this.window.navigator?.clipboard?.writeText?.(text);
+    } catch (error) {
+      this.reportError("clipboard:copy", error);
     }
     return this;
   }
 
   async pasteAction() {
     if (this.isMutationBlocked()) return false;
+    const restore = this.captureInsertionPoint();
     try {
       const text = await this.window.navigator?.clipboard?.readText?.();
       if (!text) return this;
+      if (!restore()) return false;
+      if (this.linkPastedURL(text)) return this;
       if (this.isSource) {
-        this.source.setRangeText(
-          text,
-          this.source.selectionStart,
-          this.source.selectionEnd,
-          "end",
-        );
+        this._replaceSourceRange(text);
         this.sourceMutated("paste:source");
       } else if (this.config.sanitizePaste)
         this.commandManager.execute("insertText", text, {
@@ -2114,20 +1795,20 @@ export default class FeatherText {
 
   handleToolbarKeydown(event) {
     const target = event.target;
-    if (!target || target.tagName === "SELECT") return;
+    if (!target || event.defaultPrevented || event.isComposing) return;
     const container = target.closest?.(
       ".feather-toolbar, .feather-source-toolbar",
     );
-    if (
-      !container ||
-      !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)
-    )
+    if (!container) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      this.focus();
+      if (!this.isSource) this.restoreSelection();
       return;
-    const focusable = [
-      ...container.querySelectorAll(
-        "button:not([disabled]), select:not([disabled])",
-      ),
-    ].filter((control) => !control.hidden && control.style.display !== "none");
+    }
+    if (target.tagName === "SELECT" || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key))
+      return;
+    const focusable = toolbarControls(container);
     const index = focusable.indexOf(target);
     if (index < 0 || !focusable.length) return;
     event.preventDefault();
@@ -2260,7 +1941,7 @@ export default class FeatherText {
   }
 
   isMutationBlocked() {
-    return !!(this.config.disabled || this.config.readOnly);
+    return !!(this._destroyed || this.config.disabled || this.config.readOnly);
   }
 
   applyInteractiveState() {
@@ -2268,23 +1949,18 @@ export default class FeatherText {
     const blocked = this.isMutationBlocked();
     this.editor.tabIndex = this.config.disabled ? -1 : 0;
     this.editor.contentEditable = blocked ? "false" : "true";
-    this.editor.setAttribute("contenteditable", blocked ? "false" : "true");
-    this.editor.setAttribute("aria-readonly", blocked ? "true" : "false");
+    this.editor.setAttribute("contenteditable", String(!blocked));
+    this.editor.setAttribute("aria-readonly", String(blocked));
     this.source.readOnly = !!this.config.readOnly;
     this.source.disabled = !!this.config.disabled;
     this.wrapper.classList.toggle("feather-readonly", !!this.config.readOnly);
     this.wrapper.classList.toggle("feather-disabled", !!this.config.disabled);
-    this.wrapper.setAttribute(
-      "aria-disabled",
-      this.config.disabled ? "true" : "false",
-    );
+    this.wrapper.setAttribute("aria-disabled", String(!!this.config.disabled));
     for (const control of this.toolbar.querySelectorAll(
       "button, select, input",
     )) {
-      const command = control.closest?.("[data-command]")?.dataset.command;
-      const allowedReadOnly = ["copy", "fullscreen", "source"].includes(
-        command,
-      );
+      const command = control.dataset.command;
+      const allowedReadOnly = READ_ONLY_COMMANDS.has(command);
       const visualOnly = !command || !!buttons[command]?.cmd || command === "clearformat";
       control.disabled =
         !!this.config.disabled ||
@@ -2293,7 +1969,7 @@ export default class FeatherText {
     }
     for (const control of this.sourceHeader.querySelectorAll("button, select"))
       control.disabled = !!this.config.disabled || !!this.config.readOnly;
-    this.updateToolbarState();
+    this.updateToolbarState(this._isFocusedWithin);
     if ("disabled" in this.element)
       this.element.disabled = !!this.config.disabled;
     if ("readOnly" in this.element)
@@ -2308,13 +1984,15 @@ export default class FeatherText {
 
   setContent(
     value,
-    { history = true, notify = true, preserveSource = false } = {},
+    { history = true, notify = true, preserveSource = false, sanitize = false } = {},
   ) {
+    if (history) this.transactionHistory.flush();
+    this.selectionManager.clearSaved();
     const html = value == null ? "" : String(value);
     const applied = replaceElementHTML(
       this.editor,
-      this.renderSourceToHTML(html),
-      { document: this.document },
+      sanitize || preserveSource ? html : this.renderSourceToHTML(html),
+      { sanitize },
     );
     this.source.value = preserveSource && this.isSource ? html : applied;
     const current = this.isSource ? this.source.value : applied;
@@ -2322,9 +2000,8 @@ export default class FeatherText {
     if (!notify) this._lastNotifiedValue = current;
     this.flushCountsUpdate();
     this.scheduleSourceRefresh();
-    if (history && this.transactionHistory)
-      this.transactionHistory.commit("api:setHTML");
-    if (notify) this.notifyChange("api:setHTML");
+    if (history) this.transactionHistory.commit("api:setHTML", current);
+    if (notify) this.notifyChange("api:setHTML", current);
     return this;
   }
 
@@ -2333,9 +2010,7 @@ export default class FeatherText {
   }
 
   setUntrustedHTML(html) {
-    return this.setContent(
-      sanitizeUntrustedHTML(html, { document: this.document }),
-    );
+    return this.setContent(html, { sanitize: true });
   }
 
   pasteIntoSource(sourceText) {
@@ -2351,18 +2026,30 @@ export default class FeatherText {
     }
     const { selectionStart, selectionEnd } = this.source;
     const append = selectionStart === 0 && selectionEnd === 0;
-    this.source.setRangeText(
-      value,
-      append ? this.source.value.length : selectionStart,
-      append ? this.source.value.length : selectionEnd,
-      "end",
-    );
+    if (append) this._replaceSourceRange(value, this.source.value.length, this.source.value.length);
+    else this._replaceSourceRange(value);
     this.applySourceMutation("api:paste-source");
     return this;
   }
 
+  getSelectedText() {
+    if (this.isSource)
+      return this.source.value.slice(this.source.selectionStart, this.source.selectionEnd);
+    return this.selectionManager.range()?.toString() || "";
+  }
+
+  selectAll() {
+    if (this._destroyed || this.config.disabled) return this;
+    this.focus();
+    if (this.isSource) this.source.select();
+    else this.window.getSelection()?.selectAllChildren(this.editor);
+    return this;
+  }
+
   getText() {
-    return this.editor.innerText ?? this.editor.textContent ?? "";
+    if (this.isSource) return htmlToText(this.source.value, { document: this.document });
+    if (!this.editor.firstChild) return "";
+    return this.editor.innerText ?? textModel(this.editor, false).text;
   }
 
   clear() {
@@ -2421,7 +2108,7 @@ export default class FeatherText {
   }
 
   setFancy(enabled) {
-    return this.setConfig({ fancy: !!enabled });
+    return this.setConfig({ fancy: enabled });
   }
 
   applyPresentationOptions() {
@@ -2447,18 +2134,8 @@ export default class FeatherText {
     const syntaxWrapper = this.sourceLanguageSelect?.closest?.(".feather-select");
     if (syntaxWrapper)
       syntaxWrapper.dataset.featherTooltip = this.t("source.chooseSyntax");
-    const settingKeys = {
-      sourceWrapLines: "source.wrapLines",
-      sourceSmartTabs: "source.smartTabs",
-      sourceAutoClose: "source.autoCloseTags",
-    };
-    for (const [setting, key] of Object.entries(settingKeys)) {
-      const control = this.sourceHeader?.querySelector(`[data-setting="${setting}"]`);
-      if (!control) continue;
-      const label = this.t(key);
-      control.setAttribute("aria-label", label);
-      control.dataset.featherTooltip = label;
-    }
+    for (const control of this.sourceToggles)
+      labelButton(control, this.t(SOURCE_SETTINGS[control.dataset.setting][1]));
     this.editor?.setAttribute(
       "placeholder",
       this.localizedConfigText("placeholder", "editor.placeholder"),
@@ -2524,46 +2201,27 @@ export default class FeatherText {
     );
     if (!changed.length) return this;
 
-    const active = this.document.activeElement;
-    const hadFocus = this.wrapper.contains(active);
-    const focusMode =
-      active === this.source
-        ? "source"
-        : active === this.editor
-          ? "editor"
-          : "wrapper";
-    const selection = this.selectionManager.capture(this.isSource);
+    const rebuild = changed.some((key) => STATEFUL_TOOLBAR_KEYS.has(key));
+    const interactive = changed.includes("disabled") || changed.includes("readOnly");
+    const hadFocus = (rebuild || interactive) && this.wrapper.contains(this.document.activeElement);
+    const selection = hadFocus && this.selectionManager.capture(this.isSource);
     this.transactionHistory.flush();
     this.config = next;
 
     if (changed.includes("theme")) this.applyTheme(this.config.theme);
     if (changed.includes("fancy") || changed.includes("themeTransitions"))
       this.applyPresentationOptions();
-    if (changed.includes("language")) this.applyLanguage();
-    if (changed.some((key) => STATEFUL_TOOLBAR_KEYS.has(key)))
-      this.rebuildToolbar();
-    if (changed.some((key) => STATUS_KEYS.has(key))) this.rebuildStatus();
+    if (changed.some((key) => ["language", "placeholder", "ariaLabel", "sourceAriaLabel"].includes(key)))
+      this.applyLanguage();
+    if (rebuild) this.rebuildToolbar();
+    else if (interactive) this.applyInteractiveState();
+    if (changed.includes("language") || changed.includes("autosave")) this.rebuildStatus();
     if (
       changed.some((key) =>
-        ["height", "minHeight", "maxHeight", "sourceTabSize"].includes(key),
+        ["height", "minHeight", "maxHeight"].includes(key),
       )
     )
       this.applyDimensions();
-    if (changed.includes("placeholder") || changed.includes("language"))
-      this.editor.setAttribute(
-        "placeholder",
-        this.localizedConfigText("placeholder", "editor.placeholder"),
-      );
-    if (changed.includes("ariaLabel") || changed.includes("language"))
-      this.editor.setAttribute(
-        "aria-label",
-        this.localizedConfigText("ariaLabel", "editor.ariaLabel"),
-      );
-    if (changed.includes("sourceAriaLabel") || changed.includes("language"))
-      this.source.setAttribute(
-        "aria-label",
-        this.localizedConfigText("sourceAriaLabel", "editor.sourceAriaLabel"),
-      );
     if (changed.includes("sourceRows"))
       this.source.rows = clampInteger(this.config.sourceRows, 1, 1000, 10);
     if (
@@ -2594,8 +2252,7 @@ export default class FeatherText {
       this.destroyPlugins();
       this.installConfiguredPlugins();
     }
-    this.applyInteractiveState();
-    this.flushCountsUpdate();
+    if (changed.includes("countDebounceMs")) this.flushCountsUpdate();
 
     if (
       hadFocus &&
@@ -2603,8 +2260,7 @@ export default class FeatherText {
       !this.dialogs?.active &&
       !this.findReplaceManager?.active
     ) {
-      if (focusMode === "source" && this.isSource) this.source.focus();
-      else this.activeSurface().focus();
+      this.activeSurface().focus();
       this.selectionManager.restore(selection, this.isSource);
     }
     this.emit("configchange", { changed, config: this.getConfig() });
@@ -2637,7 +2293,7 @@ export default class FeatherText {
   addButton(name, definition = {}) {
     buttons[name] = {
       ...definition,
-      icon: definition.icon || iconMarkup.code,
+      icon: definition.icon || editorIcons.code,
       tip: definition.tip || definition.tooltip || name,
     };
     if (!this.config.toolbar.includes(name)) this.config.toolbar.push(name);
@@ -2748,6 +2404,7 @@ export default class FeatherText {
   }
 
   invokeCallback(name, ...args) {
+    if (typeof this.config[name] !== "function") return;
     try {
       return this.config[name](...args);
     } catch (error) {
@@ -2784,7 +2441,8 @@ export default class FeatherText {
     this.cancelDeferredWork();
     this.dialogs.destroy();
     this.disposeTooltip();
-    this.removeManagedListeners();
+    for (const remove of this._managedListeners) remove();
+    this._managedListeners.length = 0;
     this.destroyPlugins();
     this.transactionHistory.destroy();
     this.themeController.destroy();
@@ -2797,7 +2455,7 @@ export default class FeatherText {
 
   static init(selector, config) {
     const nodes = globalThis.document?.querySelectorAll(selector) || [];
-    return [...nodes].map((node) => new FeatherText(node, config));
+    return Array.from(nodes, (node) => new this(node, config));
   }
 
   static registerPlugin(name, plugin) {
@@ -2814,15 +2472,12 @@ export default class FeatherText {
     return FeatherText;
   }
 
-  static sanitizeUntrustedHTML(html, options) {
-    return sanitizeUntrustedHTML(html, options);
-  }
 }
 
+export { iconMarkup } from "./icons.js";
 export {
   buttons,
   defaultConfig,
-  iconMarkup,
   isSafeUrl,
   normalizeSafeUrl,
   PROJECT_URL,

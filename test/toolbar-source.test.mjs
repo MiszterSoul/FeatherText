@@ -107,3 +107,30 @@ test("syntax highlighting always preserves the source buffer as visible text", (
   editor.renderGutter();
   assert.equal(editor.sourceGutter.firstChild, textNode);
 });
+
+test("source highlighting reuses unchanged tokens and discards a changed tail", (t) => {
+  const { editor } = setup(t, { sourceHighlightThreshold: 80 });
+  editor.setHTML("<p>one</p><p>two</p>").toggleSource();
+  const overlay = editor.codeOverlay;
+  const first = overlay.querySelector(".tok-tag");
+  const last = overlay.lastChild;
+  const highlight = (text) => {
+    editor.source.value = text;
+    editor.highlightSource();
+    assert.equal(overlay.textContent, text);
+  };
+  highlight("<p>edited</p><p>two</p>");
+  assert.equal(overlay.querySelector(".tok-tag"), first);
+  assert.equal(overlay.lastChild, last);
+  highlight("<p>edited</p><!-- note -->");
+  assert.equal(overlay.querySelector(".tok-tag"), first);
+  assert.equal(overlay.querySelector(".tok-com").textContent, "<!-- note -->");
+  highlight("<p>edited</p>");
+  assert.equal(overlay.querySelector(".tok-com"), null);
+  highlight("<p>" + "x".repeat(90) + "</p>");
+  assert.equal(overlay.childElementCount, 0);
+  highlight("<em>back</em>");
+  assert.equal(overlay.querySelector(".tok-tag").textContent, "em");
+  highlight("");
+  assert.equal(overlay.childNodes.length, 0);
+});

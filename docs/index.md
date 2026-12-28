@@ -13,15 +13,15 @@ This documentation separates current source behavior, historical measurements, r
 - [`accessibility.md`](accessibility.md) — implemented semantics, unverified areas, and release protocol
 - [`security.md`](security.md) — HTML trust boundary, URL handling, CSP, and deployment controls
 - [`architecture.md`](architecture.md) — DOM lifecycle, state flow, builds, and constraints
-- [`performance.md`](performance.md) — interpretation and future measurement protocol
+- [`performance.md`](performance.md) — 0.4.0 browser benchmarks, bundle sizes and measurement protocol
 - [`comparison.md`](comparison.md) — dated, source-backed product comparison without invented measurements
 
 ## Maintain and release FeatherText
 
 - [`baseline.md`](baseline.md) — supplied pre-change measurements
 - [`repository-audit.md`](repository-audit.md) — root/hidden-path evidence and actions
-- [`releasing.md`](releasing.md) — npm OIDC, release channels, emergencies, rollback, and verification
-- [`migration-0.3.md`](migration-0.3.md) — current 0.3-series migration contract
+- [`releasing.md`](releasing.md) — build, publish, package and verify each release
+- [`migration-0.3.md`](migration-0.3.md) — historical 0.3-series migration guide
 - [`launch-kit.md`](launch-kit.md) — launch checklist, channel copy, article, directory copy, and real-asset capture plan
 
 ## Project policies

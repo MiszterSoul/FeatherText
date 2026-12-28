@@ -244,7 +244,7 @@ body {
 }
 
 .demo-column {
-  width: min(100%, 1000px);
+  width: min(100%, 1080px);
   margin-inline: auto;
   border-radius: 24px;
 }
@@ -341,8 +341,7 @@ body {
   margin-bottom: 12px;
 }
 
-.demo-settings > summary,
-.html-output > summary {
+.demo-card > details > summary {
   width: fit-content;
   min-height: 34px;
   padding: 6px 2px;
@@ -352,8 +351,7 @@ body {
   font-weight: 620;
 }
 
-.demo-settings > summary:hover,
-.html-output > summary:hover {
+.demo-card > details > summary:hover {
   color: var(--site-text);
 }
 
@@ -454,6 +452,34 @@ body {
   font-size: 0.8rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.demo-shortcuts ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 8px 32px;
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+  color: var(--site-muted);
+  font-size: 0.82rem;
+}
+
+.demo-shortcuts li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.demo-shortcuts kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--site-line-strong);
+  border-radius: 5px;
+  background: var(--site-bg);
+  color: var(--site-code);
+  font-size: 0.8rem;
 }
 
 .proof-strip {
@@ -998,14 +1024,12 @@ body {
   .header-link,
   .demo-presets button,
   .text-button,
-  .demo-settings > summary,
   .demo-controls select,
-  .html-output > summary {
+  .demo-card > details > summary {
     min-height: 44px;
   }
 
-  .demo-settings > summary,
-  .html-output > summary {
+  .demo-card > details > summary {
     padding-block: 11px;
   }
 }

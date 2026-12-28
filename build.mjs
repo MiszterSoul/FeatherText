@@ -39,61 +39,42 @@ const packageEntry = "src/feathertext.performance-entry.js";
 await rm(DIST_DIR, { force: true, recursive: true });
 await mkdir(DIST_DIR, { recursive: true });
 
+// Keep a readable browser build for debugging. Module consumers receive
+// compact output, with external source maps available in local builds.
+const globalEntry = "src/feathertext.global.js";
+const javascriptTargets = [
+  ["esm.js", "esm", packageEntry],
+  ["cjs", "cjs", packageEntry],
+  ["js", "iife", globalEntry],
+  ["min.js", "iife", globalEntry],
+];
 await Promise.all([
-  build({
-    ...javascriptBase,
-    ...developmentSourceMap,
-    entryPoints: [packageEntry],
-    format: "esm",
-    outfile: "dist/feathertext.esm.js",
-    platform: "neutral",
-  }),
-  build({
-    ...javascriptBase,
-    ...developmentSourceMap,
-    entryPoints: [packageEntry],
-    format: "cjs",
-    outfile: "dist/feathertext.cjs",
-    platform: "neutral",
-  }),
-  build({
-    ...javascriptBase,
-    ...developmentSourceMap,
-    entryPoints: ["src/feathertext.global.js"],
-    format: "iife",
-    outfile: "dist/feathertext.js",
-    platform: "browser",
-  }),
-  build({
-    ...javascriptBase,
-    entryPoints: ["src/feathertext.global.js"],
-    format: "iife",
-    minify: true,
-    outfile: "dist/feathertext.min.js",
-    platform: "browser",
-    sourcemap: false,
-  }),
-  build({
-    absWorkingDir: ROOT_DIR,
-    bundle: true,
-    charset: "utf8",
-    entryPoints: ["src/feathertext.css"],
-    legalComments: "none",
-    logLevel: "warning",
-    outfile: "dist/feathertext.css",
-    ...developmentSourceMap,
-  }),
-  build({
-    absWorkingDir: ROOT_DIR,
-    bundle: true,
-    charset: "utf8",
-    entryPoints: ["src/feathertext.css"],
-    legalComments: "none",
-    logLevel: "warning",
-    minify: true,
-    outfile: "dist/feathertext.min.css",
-    sourcemap: false,
-  }),
+  ...javascriptTargets.map(([extension, format, entry]) =>
+    build({
+      ...javascriptBase,
+      ...(extension === "min.js" ? {} : developmentSourceMap),
+      entryPoints: [entry],
+      format,
+      minify: extension !== "js",
+      // Only shorten private implementation fields. Preserve public/plugin keys.
+      mangleProps: extension === "js" ? undefined : /^_[a-z]/,
+      outfile: `dist/feathertext.${extension}`,
+      platform: format === "iife" ? "browser" : "neutral",
+    }),
+  ),
+  ...[false, true].map((minify) =>
+    build({
+      absWorkingDir: ROOT_DIR,
+      bundle: true,
+      charset: "utf8",
+      entryPoints: ["src/feathertext.css"],
+      legalComments: "none",
+      logLevel: "warning",
+      minify,
+      outfile: minify ? "dist/feathertext.min.css" : "dist/feathertext.css",
+      ...(minify ? {} : developmentSourceMap),
+    }),
+  ),
 ]);
 
 const npmFiles = Object.freeze([

@@ -4,13 +4,7 @@ FeatherText edits and returns HTML. Integrating applications remain responsible 
 
 ## Supported versions
 
-`package.json` currently declares `0.3.1`. The public npm registry returned `404 Not Found` for `feathertext` on 2026-07-28, and no GitHub tags or releases exist yet. Because no public release line is verified, security fixes currently target the default branch on a best-effort basis.
-
-| Version                          | Security support                                                  |
-| -------------------------------- | ----------------------------------------------------------------- |
-| Default branch                   | Best effort                                                       |
-| Unpublished repository snapshots | Best effort; update to a commit containing the fix                |
-| Future releases                  | This table will be replaced with explicit supported release lines |
+Security fixes target the default branch on a best-effort basis. Check [GitHub releases](https://github.com/MiszterSoul/FeatherText/releases) for published fixes. The npm package is scoped as `@misztersoul/feathertext`. Confirm its installed version when reporting a problem.
 
 No acknowledgement or remediation SLA is currently offered.
 

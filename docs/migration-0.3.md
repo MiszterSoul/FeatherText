@@ -2,9 +2,7 @@
 
 ## Status
 
-This guide describes the current `0.3` repository implementation. `package.json`, the root package metadata in `package-lock.json`, and `.release-please-manifest.json` declare `0.3.3`.
-
-Repository metadata is not publication evidence. The source is configured for `@misztersoul/feathertext`; verify an exact registry version and its release notes before consumer migration. This guide records implementation differences within the current 0.3 line.
+This historical guide covers the 0.3 series through `0.3.3`. For 0.4 features and upgrade notes, see the [changelog](../CHANGELOG.md) and [API reference](api.md).
 
 ## Current implementation changes to account for
 

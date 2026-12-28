@@ -1,95 +1,21 @@
+import { textModel, TEXT_BOUNDARY } from "./text-model.js";
 import { restoreDialogFocus, trapDialogTab } from "./dialogs.js";
 
 let findDialogSequence = 0;
 
 const WORD_CHARACTER = "[\\p{L}\\p{M}\\p{N}\\p{Pc}]";
-const TEXT_BOUNDARY = "\u0000";
-const BLOCK_ELEMENTS = new Set([
-  "ADDRESS",
-  "ARTICLE",
-  "ASIDE",
-  "BLOCKQUOTE",
-  "DD",
-  "DIV",
-  "DL",
-  "DT",
-  "FIELDSET",
-  "FIGCAPTION",
-  "FIGURE",
-  "FOOTER",
-  "FORM",
-  "H1",
-  "H2",
-  "H3",
-  "H4",
-  "H5",
-  "H6",
-  "HEADER",
-  "HR",
-  "LI",
-  "MAIN",
-  "NAV",
-  "OL",
-  "P",
-  "PRE",
-  "SECTION",
-  "TABLE",
-  "TBODY",
-  "TD",
-  "TFOOT",
-  "TH",
-  "THEAD",
-  "TR",
-  "UL",
-]);
-
-function findOffsets(
-  text,
-  term,
-  { matchCase = false, wholeWord = false } = {},
-) {
+function findOffsets(text, term, { matchCase, wholeWord }) {
   if (!term) return [];
   const literal = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const pattern = wholeWord
     ? `(?<!${WORD_CHARACTER})${literal}(?!${WORD_CHARACTER})`
     : literal;
   const expression = new RegExp(pattern, matchCase ? "gu" : "giu");
-  return Array.from(text.matchAll(expression), ({ index, 0: match }) => ({
-    start: index,
-    end: index + match.length,
-  }));
-}
-
-function textModel(editor) {
-  const nodes = [];
-  let text = "";
-  const appendBoundary = () => {
-    if (text && !text.endsWith(TEXT_BOUNDARY)) text += TEXT_BOUNDARY;
-  };
-  const visit = (node, root = false) => {
-    if (node.nodeType === 3) {
-      if (!node.data) return;
-      const start = text.length;
-      text += node.data;
-      nodes.push({ node, start, end: text.length });
-      return;
-    }
-    if (node.nodeType !== 1) return;
-    if (!root && node.matches?.('script, style, [contenteditable="false"]')) {
-      appendBoundary();
-      return;
-    }
-    if (node.tagName === "BR") {
-      appendBoundary();
-      return;
-    }
-    const block = !root && BLOCK_ELEMENTS.has(node.tagName);
-    if (block) appendBoundary();
-    for (const child of node.childNodes) visit(child);
-    if (block) appendBoundary();
-  };
-  visit(editor.editor, true);
-  return { text, nodes };
+  const matches = [];
+  let match;
+  while ((match = expression.exec(text)))
+    matches.push({ start: match.index, end: expression.lastIndex });
+  return matches;
 }
 
 function nodeIndexAt(nodes, offset, endPoint = false) {
@@ -114,25 +40,33 @@ function rangeFor(editor, match, { nodes }) {
   return range;
 }
 
-function replaceMatch({ nodes }, match, replacement) {
-  const firstIndex = nodeIndexAt(nodes, match.start);
-  const lastIndex = nodeIndexAt(nodes, match.end, true);
-  const first = nodes[firstIndex];
-  const last = nodes[lastIndex];
-  const startOffset = match.start - first.start;
-  const endOffset = match.end - last.start;
-  if (first === last) {
-    first.node.data =
-      first.node.data.slice(0, startOffset) +
-      replacement +
-      first.node.data.slice(endOffset);
-  } else {
-    first.node.data = first.node.data.slice(0, startOffset) + replacement;
-    for (let index = firstIndex + 1; index < lastIndex; index += 1)
-      nodes[index].node.data = "";
-    last.node.data = last.node.data.slice(endOffset);
+function replaceMatches({ text, nodes }, matches, replacement) {
+  let index = 0;
+  let offset = 0;
+  const replaceUntil = (end) => {
+    let output = "";
+    while (index < matches.length && matches[index].start < end) {
+      const match = matches[index++];
+      output += text.slice(offset, match.start) + replacement;
+      offset = match.end;
+    }
+    return output + text.slice(offset, end);
+  };
+  if (!nodes) return replaceUntil(text.length);
+
+  // Write each affected node once. A match spanning wrappers inserts its
+  // replacement in the first node and skips the consumed text in later nodes.
+  const firstIndex = nodeIndexAt(nodes, matches[0].start);
+  for (let i = firstIndex; i < nodes.length; i += 1) {
+    const { node, start, end } = nodes[i];
+    if (offset <= start) {
+      if (index === matches.length) break;
+      if (matches[index].start >= end) continue;
+      offset = start;
+    }
+    node.data = replaceUntil(end);
   }
-  return { node: first.node, offset: startOffset };
+  return nodes[firstIndex];
 }
 
 function labelledCheckbox(documentRef, id, className, labelText) {
@@ -166,9 +100,26 @@ export class FindReplaceManager {
   }
 
   getModel() {
-    return this.editor.isSource
-      ? { text: this.editor.source.value }
-      : textModel(this.editor);
+    if (!this.term) return { text: "" };
+    if (this.editor.isSource) return { text: this.editor.source.value };
+    // takeRecords also catches edits made synchronously before the callback.
+    if (this.model && !this.observer.takeRecords().length) return this.model;
+    this.observer ??= new this.editor.window.MutationObserver(() =>
+      this.clearModel(),
+    );
+    this.observer.observe(this.editor.editor, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributeFilter: ["contenteditable"],
+    });
+    this.model = textModel(this.editor.editor);
+    return this.model;
+  }
+
+  clearModel() {
+    this.observer?.disconnect();
+    this.model = null;
   }
 
   result() {
@@ -179,44 +130,37 @@ export class FindReplaceManager {
     };
   }
 
-  find(term, options = {}) {
+  setQuery(term, options) {
     this.term = String(term ?? "");
     this.options = {
       matchCase: !!options.matchCase,
       wholeWord: !!options.wholeWord,
     };
-    return this.navigate(1, true);
+  }
+
+  find(term, options = {}) {
+    return this.navigate(1, term ?? "", options);
   }
 
   findNext(term, options) {
-    if (term !== undefined) return this.find(term, options || this.options);
-    return this.navigate(1);
+    return this.navigate(1, term, options);
   }
 
   findPrevious(term, options) {
-    if (term !== undefined) {
-      this.term = String(term ?? "");
-      this.options = {
-        matchCase: !!(options || this.options).matchCase,
-        wholeWord: !!(options || this.options).wholeWord,
-      };
-    }
-    return this.navigate(-1, term !== undefined);
+    return this.navigate(-1, term, options);
   }
 
-  navigate(direction, reset = false) {
+  navigate(direction, term, options) {
+    if (term !== undefined) this.setQuery(term, options || this.options);
     const model = this.getModel();
-    const previous = !reset && this.isCurrentModel(model) ? this.index : -1;
-    this.refreshMatches(model);
-    const count = this.matches.length;
-    if (count) {
-      this.index = previous < 0
-        ? (direction > 0 ? 0 : count - 1)
-        : (previous + direction + count) % count;
+    if (term !== undefined || !this.isCurrentModel(model)) {
+      this.refreshMatches(model);
+      if (direction < 0) this.index = this.matches.length - 1;
+    } else if (this.matches.length) {
+      const count = this.matches.length;
+      this.index = (this.index + direction + count) % count;
     }
-    this.highlightCurrent(model);
-    this.syncDialog();
-    const result = this.result();
+    const result = this.showCurrent(model);
     this.editor.emit("find", result);
     return result;
   }
@@ -236,15 +180,16 @@ export class FindReplaceManager {
     return model;
   }
 
-  highlightCurrent(model) {
-    if (this.index < 0 || !this.matches[this.index]) return false;
+  showCurrent(model) {
     const match = this.matches[this.index];
-    if (this.editor.isSource) {
-      this.editor.source.setSelectionRange(match.start, match.end);
-      return true;
+    if (match) {
+      if (this.editor.isSource)
+        this.editor.source.setSelectionRange(match.start, match.end);
+      else this.selectRange(rangeFor(this.editor, match, model));
     }
-    const range = rangeFor(this.editor, match, model);
-    return this.selectRange(range);
+    const result = this.result();
+    this.syncDialog(result);
+    return result;
   }
 
   selectRange(range) {
@@ -262,8 +207,7 @@ export class FindReplaceManager {
 
   refreshDialog() {
     if (!this.active) return false;
-    this.highlightCurrent(this.refreshMatches());
-    this.syncDialog();
+    this.showCurrent(this.refreshMatches());
     return true;
   }
 
@@ -272,20 +216,16 @@ export class FindReplaceManager {
   }
 
   replaceCurrent(replacement = this.replacement) {
-    if (
-      this.editor.isMutationBlocked() ||
-      this.index < 0 ||
-      !this.matches[this.index]
-    )
-      return false;
+    if (this.editor.isMutationBlocked() || !this.term) return false;
     const model = this.getModel();
     if (!this.isCurrentModel(model)) {
-      this.highlightCurrent(this.refreshMatches(model));
-      this.syncDialog();
+      this.showCurrent(this.refreshMatches(model));
       return false;
     }
-    this.replacement = String(replacement ?? "");
     const match = this.matches[this.index];
+    if (!match) return false;
+    this.replacement = String(replacement ?? "");
+    this.editor.flushHistory();
     if (this.editor.isSource) {
       this.editor.source.setRangeText(
         this.replacement,
@@ -295,7 +235,8 @@ export class FindReplaceManager {
       );
       this.editor.applySourceMutation("replace:current");
     } else {
-      const { node, offset } = replaceMatch(model, match, this.replacement);
+      const { node, start } = replaceMatches(model, [match], this.replacement);
+      const offset = match.start - start;
       const range = this.editor.document.createRange();
       range.setStart(node, offset);
       range.setEnd(node, offset + this.replacement.length);
@@ -309,9 +250,8 @@ export class FindReplaceManager {
       );
       this.index = next >= 0 ? next : 0;
     }
-    this.highlightCurrent(currentModel);
-    this.syncDialog();
-    this.editor.emit("replace", { count: 1, ...this.result() });
+    const result = this.showCurrent(currentModel);
+    this.editor.emit("replace", { count: 1, ...result });
     return true;
   }
 
@@ -321,12 +261,8 @@ export class FindReplaceManager {
     options = this.options,
   ) {
     if (this.editor.isMutationBlocked()) return 0;
-    this.term = String(term ?? "");
+    this.setQuery(term, options);
     this.replacement = String(replacement ?? "");
-    this.options = {
-      matchCase: !!options.matchCase,
-      wholeWord: !!options.wholeWord,
-    };
     const model = this.refreshMatches();
     const matches = this.matches;
     if (!matches.length) {
@@ -334,24 +270,14 @@ export class FindReplaceManager {
       return 0;
     }
 
+    this.editor.flushHistory();
+    const replaced = replaceMatches(model, matches, this.replacement);
     if (this.editor.isSource) {
-      const parts = [];
-      let end = 0;
-      for (const match of matches) {
-        parts.push(model.text.slice(end, match.start), this.replacement);
-        end = match.end;
-      }
-      parts.push(model.text.slice(end));
-      this.editor.source.value = parts.join("");
+      this.editor.source.value = replaced;
       this.editor.applySourceMutation("replace:all");
-    } else {
-      for (let index = matches.length - 1; index >= 0; index -= 1)
-        replaceMatch(model, matches[index], this.replacement);
-      this.editor.commitMutation("replace:all", { nativeInput: true });
-    }
-    this.highlightCurrent(this.refreshMatches());
-    this.syncDialog();
-    this.editor.emit("replace", { count: matches.length, ...this.result() });
+    } else this.editor.commitMutation("replace:all", { nativeInput: true });
+    const result = this.showCurrent(this.refreshMatches());
+    this.editor.emit("replace", { count: matches.length, ...result });
     return matches.length;
   }
 
@@ -367,19 +293,11 @@ export class FindReplaceManager {
     const previousFocus = this.editor.wrapper.contains(focused)
       ? focused
       : this.editor.activeSurface();
-    const selected = this.editor.isSource
-      ? this.editor.source.value.slice(
-          this.editor.source.selectionStart,
-          this.editor.source.selectionEnd,
-        )
-      : this.editor.window.getSelection?.().toString() || "";
-    if (
-      !this.term &&
-      selected &&
-      selected.length <= 200 &&
-      !selected.includes("\n")
-    )
-      this.term = selected;
+    if (!this.term) {
+      const selected = this.editor.getSelectedText();
+      if (selected.length <= 200 && !selected.includes("\n"))
+        this.term = selected;
+    }
 
     const id = `feather_find_${++findDialogSequence}`;
     const backdrop = documentRef.createElement("div");
@@ -394,29 +312,27 @@ export class FindReplaceManager {
     title.textContent = this.editor.t("find.title");
 
     const form = documentRef.createElement("form");
-    const findField = documentRef.createElement("div");
-    findField.className = "feather-dialog-field";
-    const findLabel = documentRef.createElement("label");
-    findLabel.htmlFor = `${id}_term`;
-    findLabel.textContent = this.editor.t("find.find");
-    const termInput = documentRef.createElement("input");
-    termInput.id = findLabel.htmlFor;
-    termInput.className = "feather-find-term";
-    termInput.type = "text";
-    termInput.value = this.term;
-    findField.append(findLabel, termInput);
-
-    const replaceField = documentRef.createElement("div");
-    replaceField.className = "feather-dialog-field";
-    const replaceLabel = documentRef.createElement("label");
-    replaceLabel.htmlFor = `${id}_replacement`;
-    replaceLabel.textContent = this.editor.t("find.replaceWith");
-    const replacementInput = documentRef.createElement("input");
-    replacementInput.id = replaceLabel.htmlFor;
-    replacementInput.className = "feather-replace-term";
-    replacementInput.type = "text";
-    replacementInput.value = this.replacement;
-    replaceField.append(replaceLabel, replacementInput);
+    const textField = (name, className, labelKey) => {
+      const field = documentRef.createElement("div");
+      field.className = "feather-dialog-field";
+      const label = documentRef.createElement("label");
+      label.htmlFor = `${id}_${name}`;
+      label.textContent = this.editor.t(labelKey);
+      const input = documentRef.createElement("input");
+      input.id = label.htmlFor;
+      input.className = className;
+      input.type = "text";
+      input.value = this[name];
+      field.append(label, input);
+      form.appendChild(field);
+      return input;
+    };
+    const termInput = textField("term", "feather-find-term", "find.find");
+    const replacementInput = textField(
+      "replacement",
+      "feather-replace-term",
+      "find.replaceWith",
+    );
 
     const options = documentRef.createElement("div");
     options.className = "feather-find-options";
@@ -469,7 +385,7 @@ export class FindReplaceManager {
       this.editor.t("common.close"),
     );
     actions.append(previous, next, replace, replaceAll, close);
-    form.append(findField, replaceField, options, summary, actions);
+    form.append(options, summary, actions);
     dialog.append(title, form);
     backdrop.appendChild(dialog);
     this.editor.wrapper.appendChild(backdrop);
@@ -488,12 +404,13 @@ export class FindReplaceManager {
       replaceAll,
     };
 
+    const searchOptions = () => ({
+      matchCase: matchCase.input.checked,
+      wholeWord: wholeWord.input.checked,
+    });
     const update = () => {
       this.replacement = replacementInput.value;
-      this.find(termInput.value, {
-        matchCase: matchCase.input.checked,
-        wholeWord: wholeWord.input.checked,
-      });
+      this.find(termInput.value, searchOptions());
     };
     termInput.addEventListener("input", update);
     replacementInput.addEventListener("input", () => {
@@ -511,10 +428,7 @@ export class FindReplaceManager {
       this.replaceCurrent(replacementInput.value),
     );
     replaceAll.addEventListener("click", () =>
-      this.replaceAll(termInput.value, replacementInput.value, {
-        matchCase: matchCase.input.checked,
-        wholeWord: wholeWord.input.checked,
-      }),
+      this.replaceAll(termInput.value, replacementInput.value, searchOptions()),
     );
     close.addEventListener("click", () => this.close());
     backdrop.addEventListener("mousedown", (event) => {
@@ -550,17 +464,18 @@ export class FindReplaceManager {
 
     this.refreshDialog();
     termInput.focus();
+    dialog.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     termInput.select();
     this.editor.emit("finddialogopen", { dialog });
     return this.editor;
   }
 
-  syncDialog() {
+  syncDialog(result) {
     if (!this.active) return;
-    const result = this.result();
-    const count = `${result.current} / ${result.total}`;
+    const { current, total } = result || this.result();
+    const count = `${current} / ${total}`;
     if (this.active.count.textContent !== count) this.active.count.textContent = count;
-    const blocked = this.editor.isMutationBlocked() || !result.total;
+    const blocked = this.editor.isMutationBlocked() || !total;
     const focused = this.editor.document.activeElement;
     if (blocked && (focused === this.active.replace || focused === this.active.replaceAll))
       this.active.term.focus();
@@ -580,6 +495,7 @@ export class FindReplaceManager {
 
   destroy() {
     this.close();
+    this.clearModel();
     this.matches = [];
     this.searchedText = null;
     this.editor = null;

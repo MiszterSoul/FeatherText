@@ -2,6 +2,23 @@
 
 All notable changes are documented here. Versions follow Semantic Versioning.
 
+## [0.4.0](https://github.com/MiszterSoul/FeatherText/compare/v0.3.3...v0.4.0) - 2026-12-29
+
+### Editing
+
+- Add optional superscript, subscript and find controls without changing the default toolbar. Alt+F10 moves focus to the toolbar and Escape returns to the selection. New shortcuts cover both script formats and numbered and bulleted lists.
+- Insert tables with a plain-text caption and scoped row or column headers. Tab and Shift+Tab move between cells. At the final cell, Tab adds an undoable row within the configured limits.
+- Enable `linkOnPaste` to link a selection by pasting a single HTTP or HTTPS address. This is off by default.
+- Use `selectAll()` and `getSelectedText()` in visual and source modes. Try the new Field notes example in the English or Hungarian demo.
+
+### Performance and reliability
+
+- Reuse search results until the document changes and batch replacements within each text node. Large source edits reuse unchanged highlighted content.
+- Reduce work during startup, typing, theme changes and draft saves. Share toolbar and text handling, consolidate theme styles and shrink the browser, ESM and CommonJS builds. Runtime dependencies remain at zero.
+- Keep selections and commands inside their own editor, preserve undo history around edits and prevent stale asynchronous results from overwriting newer work.
+- Preserve escaped text when applying source edits and sanitized HTML. Source mode remains intended for trusted authors.
+- Add repeatable Playwright benchmarks, browser and accessibility coverage, updated TypeScript declarations and a refreshed development dependency lockfile.
+
 ## [0.3.3](https://github.com/MiszterSoul/FeatherText/compare/v0.3.2...v0.3.3) - 2026-12-14
 
 ### Editing and accessibility

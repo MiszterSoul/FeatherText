@@ -40,7 +40,10 @@ function fieldElement(documentRef, dialogId, field) {
   if (field.max != null) input.max = String(field.max);
   if (field.step != null) input.step = String(field.step);
   if (field.autocomplete) input.autocomplete = field.autocomplete;
-  if (field.description) {
+  if (input.type === "checkbox") {
+    wrapper.classList.add("feather-dialog-checkbox");
+    wrapper.append(input, label);
+  } else if (field.description) {
     const description = documentRef.createElement("small");
     description.id = `${id}_description`;
     description.textContent = field.description;
@@ -187,8 +190,8 @@ export class DialogManager {
       }
       const values = Object.create(null);
       for (const [name, input] of fields)
-        values[name] =
-          input.type === "file" ? input.files?.[0] || null : input.value;
+        values[name] = input.type === "checkbox" ? input.checked
+          : input.type === "file" ? input.files?.[0] || null : input.value;
       pending = true;
       confirm.setAttribute("aria-disabled", "true");
       dialog.setAttribute("aria-busy", "true");
@@ -223,6 +226,7 @@ export class DialogManager {
     });
 
     (initial || confirm).focus();
+    dialog.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     this.editor.emit("dialogopen", { title: options.title, dialog });
     promise.dialog = dialog;
     return promise;

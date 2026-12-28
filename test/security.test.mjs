@@ -119,3 +119,32 @@ test("link, image, and video insertion all reject unsafe URLs centrally", () => 
     fixture.cleanup();
   }
 });
+
+test("literal markup stays text through untrusted import, source edits and undo", (t) => {
+  const fixture = installDom();
+  const editor = new FeatherText("#editor", { historyDebounceMs: 0 });
+  t.after(() => {
+    editor.destroy();
+    fixture.cleanup();
+  });
+  const literal = "&lt;em&gt;example&lt;/em&gt;";
+  editor.setUntrustedHTML(literal);
+  assert.equal(editor.getHTML(), literal);
+  editor.toggleSource().toggleSource();
+  assert.equal(editor.getHTML(), literal);
+  editor.toggleSource();
+  editor.replaceAll("example", "sample");
+  editor.toggleSource();
+  assert.equal(editor.editor.textContent, "<em>sample</em>");
+  assert.equal(editor.editor.querySelector("em"), null);
+  editor.undo();
+  assert.equal(editor.getHTML(), literal);
+});
+
+test("the baseline policy preserves a table caption and scoped headers", (t) => {
+  const fixture = installDom();
+  t.after(() => fixture.cleanup());
+  const html = '<table><caption title="Q1">Quarterly figures</caption><tbody>' +
+    '<tr><th scope="col">Sales</th><td>12</td></tr></tbody></table>';
+  assert.equal(sanitizeUntrustedHTML(html, { document: fixture.document }), html);
+});

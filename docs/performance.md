@@ -1,5 +1,55 @@
 # Performance and size
 
+## 0.4.0 compared with 0.3.3
+
+The combined minified browser assets shrank from 139,665 to 126,004 bytes (9.8%). With gzip enabled, they shrank from 39,305 to 38,417 bytes (2.3%). Both releases have zero runtime dependencies.
+
+| Bytes | 0.3.3 | 0.4.0 |
+| --- | ---: | ---: |
+| Minified JavaScript | 118,880 | 109,246 |
+| JavaScript, gzip level 9 | 34,327 | 34,204 |
+| Minified CSS | 20,785 | 16,758 |
+| CSS, gzip level 9 | 4,978 | 4,213 |
+| npm tarball, 11 files | 181,029 | 164,664 |
+
+Both builds used Node.js 24.24.0, npm 11.21.3 and esbuild 0.28.1 on Linux x64. The locally packed 0.3.3 archive matched the SHA-256 digest of the [previous release](https://github.com/MiszterSoul/FeatherText/releases/tag/v0.3.3). Run `npm run build`, `node scripts/check-size.mjs --json` and `npm pack --ignore-scripts --json` to reproduce the measurements.
+
+### Headless browser timings
+
+Each cell gives the median duration in milliseconds, **0.3.3 → 0.4.0**. Each browser ran both builds in alternating order at 1280 × 840 with two warm-ups and 21 measured samples per build. The [raw measurements](https://github.com/MiszterSoul/FeatherText/releases/download/v0.4.0/benchmarks-0.4.0.json) include the nearest-rank p95 for each operation. WebKit reported a zero median for cached search navigation, shown as <1 ms due to timer resolution.
+
+| Operation | Chromium 151 | Firefox 153 | WebKit 26.5 |
+| --- | ---: | ---: | ---: |
+| Initialize 10 empty editors | 37 → 26.2 | 74 → 46 | 91 → 47 |
+| Switch 10 editors to Ocean | 18.9 → 7.5 | 19 → 9 | 45 → 25 |
+| Dispatch 50 edits in 500 paragraphs | 17.3 → 10.8 | 14 → 8 | 16 → 10 |
+| Advance through 30 matches after the first search | 59.1 → 0.4 | 30 → 4 | 14 → <1 |
+| Replace 4,000 matches in one text node | 72 → 2.1 | 246 → 2 | 73 → 2 |
+| Open source view | 65.1 → 72.3 | 72 → 74 | 180 → 146 |
+| Edit one word and update highlighting | 63.3 → 38.4 | 80 → 37 | 182 → 40 |
+| Apply the edited source | 36.8 → 37 | 50 → 48 | 103 → 102 |
+
+Search reuses the text index and matches while the document remains unchanged. Replace All updates each affected node once. The repeated-word fixture benefits especially from batching. Matches across many different elements can take longer.
+
+The source fixture has 2,000 HTML paragraphs. Updating the highlighted buffer after an edit was faster on all three engines. Opening it for the first time took 7.2 ms longer in Chromium and 2 ms longer in Firefox. WebKit opened it 34 ms faster. Closing times changed little.
+
+The [benchmark](../benchmark/browser.mjs) measures synchronous script and layout. Its synthetic input loop excludes deferred counters and history. It measures neither painting nor physical keyboard latency, and timings vary with hardware and load.
+
+To repeat the comparison, extract the 0.3.3 tarball into a separate directory and point `--baseline` at its built assets.
+
+```bash
+npm ci
+npm run build
+npx playwright install chromium firefox webkit
+baseline=$(mktemp -d)
+curl -fLsS https://github.com/MiszterSoul/FeatherText/releases/download/v0.3.3/misztersoul-feathertext-0.3.3.tgz -o "$baseline/previous.tgz"
+tar -xzf "$baseline/previous.tgz" -C "$baseline"
+for engine in chromium firefox webkit
+do
+  node benchmark/browser.mjs --engine "$engine" --baseline "$baseline/package/dist" --samples 21
+done
+```
+
 ## Evidence sets
 
 The supplied pre-change measurements remain historical and are not overwritten by the post-merge results. Full context is preserved in [`baseline.md`](baseline.md). Results from different fixtures or protocols are separate baselines unless all comparison controls are recorded.
@@ -38,7 +88,7 @@ The historical package baseline included maps and source. Package size and runti
 
 The post-merge evidence was recorded with Node.js `20.19.2` and npm `10.8.2`. The unit-test result was **70/70 passing**.
 
-### Latest size command
+### 0.2.0 size command
 
 | Asset      |        Raw |  Minified |      gzip | Configured gzip gate | Achieved result |
 | ---------- | ---------: | --------: | --------: | -------------------: | --------------- |
@@ -79,7 +129,7 @@ Those are achieved automated checks, not performance timings or certification. T
 ## What remains unmeasured or uncertified
 
 - download or parse time over a real network;
-- browser main-thread initialization, layout, paint, or interaction latency;
+- paint, compositing or end-to-end interaction latency on physical devices;
 - representative mobile or low-end hardware performance;
 - memory use and detached-node behavior beyond the disclosed JSDOM OOM attempts;
 - long-task frequency;
@@ -100,8 +150,8 @@ The historical and post-merge JSDOM runs differ and are not automatically a tren
 
 | Metric                        | Status                                       | Evidence or next step                                                   |
 | ----------------------------- | -------------------------------------------- | ----------------------------------------------------------------------- |
-| JavaScript gzip ≤ 35 KiB      | Achieved in latest size command              | 27.45 KiB                                                               |
-| CSS gzip ≤ 20 KiB             | Achieved in latest size command              | 4.28 KiB                                                                |
+| JavaScript gzip ≤ 35 KiB      | Passed in 0.4.0                             | 33.40 KiB                                                               |
+| CSS gzip ≤ 20 KiB             | Passed in 0.4.0                             | 4.11 KiB                                                                |
 | Package file count            | Achieved measurement, not a universal budget | Exactly 11 files; review contents and diffs for accidental files        |
 | 25-sample JSDOM p95 run       | Not achieved                                 | Both attempts OOMed near the default heap limit, including forced GC    |
 | Single-editor browser init    | Target not yet established                   | Benchmark on recorded reference hardware                                |

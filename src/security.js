@@ -1,3 +1,5 @@
+import { textModel } from "./text-model.js";
+
 const FORBIDDEN_ELEMENTS = new Set([
   "base",
   "button",
@@ -22,6 +24,7 @@ const ALLOWED_ELEMENTS = new Set([
   "b",
   "blockquote",
   "br",
+  "caption",
   "code",
   "del",
   "div",
@@ -178,7 +181,7 @@ function numericAttribute(value, minimum, maximum) {
 
 function sanitizeAttributes(element) {
   const tag = element.tagName.toLowerCase();
-  const allowedForElement = ELEMENT_ATTRIBUTES[tag] || new Set();
+  const allowedForElement = ELEMENT_ATTRIBUTES[tag];
   for (const attribute of [...element.attributes]) {
     const name = attribute.name.toLowerCase();
     if (
@@ -193,7 +196,7 @@ function sanitizeAttributes(element) {
     }
     if (
       !GLOBAL_ATTRIBUTES.has(name) &&
-      !allowedForElement.has(name) &&
+      !allowedForElement?.has(name) &&
       !name.startsWith("aria-")
     ) {
       element.removeAttribute(attribute.name);
@@ -261,87 +264,58 @@ function cleanTree(root, documentRef) {
   }
 }
 
-function createHTMLFragment(html, documentRef) {
-  const DOMParserRef = documentRef?.defaultView?.DOMParser || globalThis.DOMParser;
-  if (typeof DOMParserRef !== "function") {
-    const fragment = documentRef.createDocumentFragment();
-    fragment.appendChild(documentRef.createTextNode(String(html ?? "")));
-    return fragment;
-  }
-  const parsed = new DOMParserRef().parseFromString(String(html ?? ""), "text/html");
-  const fragment = documentRef.createDocumentFragment();
-  for (const node of [...parsed.body.childNodes]) {
-    fragment.appendChild(documentRef.importNode(node, true));
-  }
-  return fragment;
-}
-
-function serializeFragment(fragment, documentRef) {
-  const container = documentRef.createElement("div");
-  container.appendChild(fragment);
-  return container.innerHTML;
+// Keep untrusted elements in the detached document until cleaning is complete.
+// Source counters only need the text and can skip importing the whole tree.
+function parseBody(html, documentRef, sanitize = false) {
+  const Parser = documentRef?.defaultView?.DOMParser || globalThis.DOMParser;
+  if (!Parser) return null;
+  const { body } = new Parser().parseFromString(String(html ?? ""), "text/html");
+  if (sanitize) cleanTree(body, body.ownerDocument);
+  return body;
 }
 
 export function replaceElementHTML(element, html, options = {}) {
-  const documentRef = options.document || element?.ownerDocument || globalThis.document;
-  if (!element || !documentRef) return "";
-  const fragment = createHTMLFragment(html, documentRef);
-  if (options.sanitize === true) cleanTree(fragment, documentRef);
-  element.replaceChildren(fragment);
+  const doc = options.document || element?.ownerDocument;
+  if (!element || !doc) return "";
+  if (html === "") {
+    element.replaceChildren();
+    return "";
+  }
+  const body = parseBody(html, doc, options.sanitize);
+  if (body) {
+    const fragment = doc.createDocumentFragment();
+    while (body.firstChild) fragment.appendChild(body.firstChild);
+    element.replaceChildren(fragment);
+  } else element.textContent = String(html ?? "");
   return element.innerHTML;
 }
 
 export function htmlToText(html, options = {}) {
-  const documentRef = options.document || globalThis.document;
-  if (!documentRef || typeof documentRef.createDocumentFragment !== "function")
-    return String(html ?? "");
-  return createHTMLFragment(html, documentRef).textContent || "";
+  const doc = options.document || globalThis.document;
+  const body = parseBody(html, doc);
+  return body ? textModel(body, false).text : String(html ?? "");
 }
 
 export function containsHTMLTag(value) {
   const source = String(value ?? "");
-  for (let index = 0; index < source.length; index += 1) {
-    if (source[index] !== "<") continue;
-    let cursor = index + 1;
-    if (source[cursor] === "/") cursor += 1;
-    const code = source.charCodeAt(cursor);
-    const isAsciiLetter =
-      (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
-    if (isAsciiLetter && source.indexOf(">", cursor + 1) !== -1) return true;
-  }
-  return false;
+  const start = source.search(/<\/?[a-z]/i);
+  return start !== -1 && source.indexOf(">", start + 2) !== -1;
 }
 
+const ENTITIES = { amp: "&", apos: "'", gt: ">", lt: "<", quot: '"' };
+
 export function decodeHTMLEntities(value) {
-  const source = String(value ?? "");
-  let output = "";
-  for (let index = 0; index < source.length; index += 1) {
-    if (source[index] !== "&") {
-      output += source[index];
-      continue;
-    }
-    const end = source.indexOf(";", index + 1);
-    if (end === -1 || end - index > 16) {
-      output += source[index];
-      continue;
-    }
-    const entity = source.slice(index + 1, end).toLowerCase();
-    const named = { amp: "&", apos: "'", gt: ">", lt: "<", quot: '"' };
-    let decoded = named[entity];
-    if (decoded === undefined && entity.startsWith("#x")) {
-      const point = Number.parseInt(entity.slice(2), 16);
-      if (Number.isInteger(point) && point >= 0 && point <= 0x10ffff)
-        decoded = String.fromCodePoint(point);
-    } else if (decoded === undefined && entity.startsWith("#")) {
-      const point = Number.parseInt(entity.slice(1), 10);
-      if (Number.isInteger(point) && point >= 0 && point <= 0x10ffff)
-        decoded = String.fromCodePoint(point);
-    }
-    if (decoded === undefined) output += source.slice(index, end + 1);
-    else output += decoded;
-    index = end;
-  }
-  return output;
+  return String(value ?? "").replace(
+    /&(amp|apos|gt|lt|quot|#(?:x[\da-f]{1,14}|\d{1,15}));/gi,
+    (match, entity) => {
+      const name = entity.toLowerCase();
+      if (name[0] !== "#") return ENTITIES[name];
+      const point = name[1] === "x"
+        ? Number.parseInt(name.slice(2), 16)
+        : Number(name.slice(1));
+      return point <= 0x10ffff ? String.fromCodePoint(point) : match;
+    },
+  );
 }
 
 /**
@@ -351,9 +325,5 @@ export function decodeHTMLEntities(value) {
  */
 export function sanitizeUntrustedHTML(html, options = {}) {
   const documentRef = options.document || globalThis.document;
-  if (!documentRef || typeof documentRef.createElement !== "function")
-    return escapeHTML(html);
-  const fragment = createHTMLFragment(html, documentRef);
-  cleanTree(fragment, documentRef);
-  return serializeFragment(fragment, documentRef);
+  return parseBody(html, documentRef, true)?.innerHTML ?? escapeHTML(html);
 }

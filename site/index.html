@@ -130,6 +130,7 @@
                 <button type="button" data-demo-sample="note" aria-pressed="true">A note</button>
                 <button type="button" data-demo-sample="announcement" aria-pressed="false">An announcement</button>
                 <button type="button" data-demo-sample="brief" aria-pressed="false">A brief</button>
+                <button type="button" data-demo-sample="field" aria-pressed="false">Field notes</button>
               </fieldset>
 
               <details class="demo-settings">
@@ -170,7 +171,7 @@
                 aria-label="FeatherText live demo editor"
                 aria-describedby="demo-note"
               >
-<h2>A place for your next idea</h2><p>Make this yours. Add a heading, highlight a thought, or turn a few lines into a list.</p><p>The editor keeps this HTML in the original textarea as you write.</p></textarea
+<h2>A place for your next idea</h2><p>Select a phrase and paste a web address like https://example.com to turn it into a link.</p><p>The editor keeps this HTML in the original textarea as you write.</p></textarea
               >
               <p
                 class="demo-state"
@@ -187,6 +188,25 @@
               <details class="html-output">
                 <summary>Inspect synchronized HTML</summary>
                 <pre tabindex="0" aria-label="Synchronized HTML preview"><code id="demo-html-output"></code></pre>
+              </details>
+
+              <details class="demo-shortcuts">
+                <summary>Keyboard shortcuts</summary>
+                <ul>
+                  <li>Superscript <kbd>Ctrl+.</kbd></li>
+                  <li>Subscript <kbd>Ctrl+,</kbd></li>
+                  <li>Find and replace <kbd>Ctrl+F</kbd></li>
+                  <li>Numbered list <kbd>Ctrl+Shift+7</kbd></li>
+                  <li>Bulleted list <kbd>Ctrl+Shift+8</kbd></li>
+                  <li>Focus toolbar <kbd>Alt+F10</kbd></li>
+                  <li>Return from toolbar <kbd>Esc</kbd></li>
+                  <li>Next cell <kbd>Tab</kbd></li>
+                  <li>Previous cell <kbd>Shift+Tab</kbd></li>
+                </ul>
+                <p class="demo-note">
+                  On Mac, use Command for Ctrl and Option for Alt.
+                  Try Tab in the last cell of Field notes to add a row.
+                </p>
               </details>
             </div>
           </section>
@@ -250,13 +270,13 @@
                   <strong>Formatting toolbar</strong
                   ><span
                     >Headings, fonts, sizes, bold, italic, underline, strike,
-                    colors, alignment, lists, and indentation.</span
+                    superscript, subscript, colors, alignment, lists, and indentation.</span
                   >
                 </li>
                 <li>
                   <strong>Content elements</strong
                   ><span
-                    >Links, images, videos, tables, blockquotes, code, and
+                    >Links, images, videos, tables with captions and headers, blockquotes, code, and
                     horizontal rules.</span
                   >
                 </li>
@@ -369,7 +389,7 @@
             <p class="eyebrow">Minimal setup</p>
             <h2 id="code-title">Install, add a textarea, initialize.</h2>
             <p>
-              Use the npm package with ESM, or load the browser bundle from a CDN.
+              Import the npm package with ESM or serve the browser bundle yourself.
               The generated CSS and JavaScript are the only required assets.
             </p>
           </div>
@@ -389,10 +409,11 @@ import "@misztersoul/feathertext/css";
 const editor = new FeatherText("#article-body", {
   theme: "auto",
   language: "en",
+  linkOnPaste: true,
   toolbar: [
     "format", "bold", "italic", "underline", "|",
     "link", "blockquote", "|", "ul", "ol", "|",
-    "undo", "redo", "source"
+    "undo", "redo", "find", "source"
   ]
 });</code></pre>
           </div>
@@ -518,9 +539,9 @@ const editor = new FeatherText("#article-body", {
           <div class="closing-actions">
             <a
               class="button button-primary"
-              href="https://www.npmjs.com/package/@misztersoul/feathertext"
+              href="https://github.com/MiszterSoul/FeatherText/releases/latest"
               rel="noreferrer"
-              >Install from npm</a
+              >Download latest release</a
             >
             <a class="button" href="../examples/index.html">Browse examples</a>
             <a

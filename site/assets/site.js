@@ -4,11 +4,9 @@
   if (window.__featherTextSiteLoaded) return;
   window.__featherTextSiteLoaded = true;
 
+  const demoInput = document.getElementById("demo-editor");
   const samples = Object.freeze({
-    note:
-      "<h2>A place for your next idea</h2>" +
-      "<p>Make this yours. Add a heading, highlight a thought, or turn a few lines into a list.</p>" +
-      "<p>The editor keeps this HTML in the original textarea as you write.</p>",
+    note: demoInput.defaultValue,
     announcement:
       "<h2>Something good is coming</h2>" +
       "<p>Share a clear opening with your audience. <strong>Put the important part first.</strong></p>" +
@@ -18,12 +16,18 @@
       "<p><strong>Goal:</strong> Give the team one place to capture the plan.</p>" +
       "<blockquote>Keep the message simple enough to act on.</blockquote>" +
       "<p>Use headings, lists, and links to shape the details.</p>",
+    field:
+      "<h2>Greenhouse log</h2>" +
+      "<p>Take one reading per 6 m<sup>2</sup> plot.</p>" +
+      "<table><caption>Noon readings</caption>" +
+      '<thead><tr><th scope="col">Plot</th><th scope="col">CO<sub>2</sub> (ppm)</th></tr></thead>' +
+      '<tbody><tr><th scope="row">North</th><td>420</td></tr>' +
+      '<tr><th scope="row">South</th><td>435</td></tr></tbody></table>',
   });
   let activeSample = "note";
 
   const copyStatus = document.getElementById("copy-status");
   const demoState = document.getElementById("demo-state");
-  const demoInput = document.getElementById("demo-editor");
   const demoOutput = document.getElementById("demo-html-output");
   const demoControls = document.getElementById("demo-controls");
   const demoPresets = document.getElementById("demo-presets");
@@ -138,6 +142,7 @@
       ariaLabel: "FeatherText live demo editor",
       sourceAriaLabel: "FeatherText live demo source editor",
       sanitizePaste: true,
+      linkOnPaste: true,
       minHeight: 300,
       maxHeight: 420,
       toolbar: [
@@ -146,6 +151,9 @@
         "italic",
         "underline",
         "strikethrough",
+        "superscript",
+        "subscript",
+        "|",
         "forecolor",
         "backcolor",
         "|",
@@ -159,6 +167,7 @@
         "|",
         "undo",
         "redo",
+        "find",
         "|",
         "source",
         "fullscreen",
@@ -182,6 +191,13 @@
     }
 
     const rawVersion = window.FeatherText.version;
+    if (/^\d+\.\d+\.\d+$/.test(rawVersion)) {
+      const downloads = "https://github.com/MiszterSoul/FeatherText/releases/download";
+      document.getElementById("install-title").textContent =
+        `Install v${rawVersion} from GitHub with npm`;
+      document.getElementById("install-command").textContent =
+        `npm install ${downloads}/v${rawVersion}/misztersoul-feathertext-${rawVersion}.tgz`;
+    }
     const version =
       rawVersion && rawVersion !== "0.0.0-dev"
         ? `v${rawVersion}`

@@ -44,6 +44,15 @@ export interface ImageUploadResult {
   alt?: string;
 }
 
+export interface TableOptions {
+  /** Plain text, escaped on insertion. */
+  caption?: string;
+  /** Use the first row for column headers. */
+  headerRow?: boolean;
+  /** Use the first body cell in each row as a row header. */
+  headerColumn?: boolean;
+}
+
 export interface SafeUrlOptions {
   kind?: "link" | "image" | "video" | "external";
   allowRelative?: boolean;
@@ -157,6 +166,8 @@ export interface FeatherTextConfig {
   historyDebounceMs?: number;
   countDebounceMs?: number;
   pasteMode?: PasteMode;
+  /** Link selected text when pasting a single HTTP(S) URL. Off by default. */
+  linkOnPaste?: boolean;
   pasteFilter?: PasteFilter | null;
   sourceTabSize?: number;
   sourceRows?: number;
@@ -273,6 +284,8 @@ export default class FeatherText {
 
   getHTML(): string;
   getText(): string;
+  getSelectedText(): string;
+  selectAll(): this;
   getConfig(): FeatherTextConfig;
   setHTML(html: string): this;
   /** Sets HTML after the conservative built-in baseline policy; see sanitizeUntrustedHTML. */
@@ -338,7 +351,11 @@ export default class FeatherText {
   insertVideo(): Promise<unknown>;
   insertVideo(url: string): this | false;
   insertTable(): Promise<unknown>;
-  insertTable(rows: number | string, columns: number | string): this | false;
+  insertTable(
+    rows: number | string,
+    columns: number | string,
+    options?: TableOptions,
+  ): this | false;
   insertCode(): this | false;
   addTableRow(position?: "before" | "after"): this | false;
   deleteTableRow(): this | false;

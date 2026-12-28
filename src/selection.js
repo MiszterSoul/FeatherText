@@ -30,14 +30,19 @@ export class SelectionManager {
   }
 
   contains(node) {
-    return !!node && (node === this.root || this.root.contains(node.nodeType === 1 ? node : node.parentNode));
+    return !!node && this.root.contains(node);
+  }
+
+  range(selection = this.root.ownerDocument.defaultView.getSelection()) {
+    if (selection?.rangeCount !== 1) return null;
+    const range = selection.getRangeAt(0);
+    return this.contains(range.commonAncestorContainer) ? range : null;
   }
 
   save() {
     const selection = this.root.ownerDocument.defaultView.getSelection();
-    if (!selection || !selection.rangeCount) return false;
-    const range = selection.getRangeAt(0);
-    if (!this.contains(range.commonAncestorContainer)) return false;
+    const range = this.range(selection);
+    if (!range) return false;
     const backwards =
       !range.collapsed &&
       selection.focusNode === range.startContainer &&
@@ -84,7 +89,8 @@ export class SelectionManager {
     const selection = this.root.ownerDocument.defaultView.getSelection();
     if (!selection || !selection.rangeCount || !this.contains(selection.anchorNode) || !this.contains(selection.focusNode)) return null;
     const anchorPath = nodePath(this.root, selection.anchorNode);
-    const focusPath = nodePath(this.root, selection.focusNode);
+    const focusPath = selection.focusNode === selection.anchorNode
+      ? anchorPath : nodePath(this.root, selection.focusNode);
     if (!anchorPath || !focusPath) return null;
     return {
       type: "editor",

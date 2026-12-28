@@ -1,186 +1,4 @@
-/* FeatherText editor styles */
-/* Theme tokens are scoped to each editor instance. */
-.feather {
-  /* Instance-scoped default dark theme */
-  --feather-bg: #0f1115;
-  --feather-panel: #151922;
-  --feather-border: #222938;
-  --feather-accent: #6ea8fe;
-  --feather-text: #e6e9ef;
-  --feather-muted: #98a2b3;
-  --feather-hover: #1a2030;
-  --feather-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
-}
-
-/* Light theme */
-.feather[data-theme="light"] {
-  --feather-bg: #ffffff;
-  --feather-panel: #f8f9fa;
-  --feather-border: #dee2e6;
-  --feather-accent: #0d6efd;
-  --feather-text: #212529;
-  --feather-muted: #626b74;
-  --feather-hover: #e9ecef;
-  --feather-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
-}
-
-/* Ocean theme */
-.feather[data-theme="ocean"] {
-  --feather-bg: #0a192f;
-  --feather-panel: #112240;
-  --feather-border: #233554;
-  --feather-accent: #64ffda;
-  --feather-text: #ccd6f6;
-  --feather-muted: #8892b0;
-  --feather-hover: #172a45;
-  --feather-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
-}
-
-/* Forest theme */
-.feather[data-theme="forest"] {
-  --feather-bg: #0d1117;
-  --feather-panel: #161b22;
-  --feather-border: #30363d;
-  --feather-accent: #58a6ff;
-  --feather-text: #c9d1d9;
-  --feather-muted: #8b949e;
-  --feather-hover: #1f2428;
-  --feather-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
-}
-
-/* B variant (dark-b) */
-.feather[data-theme="dark-b"] {
-  --feather-bg: #0c0f14;
-  --feather-panel: #111624;
-  --feather-border: #1e2636;
-  --feather-accent: #8ab4ff;
-  --feather-text: #eff3ff;
-  --feather-muted: #a6b1c2;
-  --feather-hover: #182137;
-  --feather-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
-}
-
-.feather[data-theme="aurora"] {
-  --feather-bg: #08131b;
-  --feather-panel: #102330;
-  --feather-border: #1f4350;
-  --feather-accent: #58f0d0;
-  --feather-text: #dcfbff;
-  --feather-muted: #8ec8cf;
-  --feather-hover: #173545;
-  --feather-shadow: 0 12px 34px rgba(2, 10, 14, 0.38);
-}
-
-.feather[data-theme="dawn"] {
-  --feather-bg: #fff7ee;
-  --feather-panel: #fffdf8;
-  --feather-border: #eedbc6;
-  --feather-accent: #c76b32;
-  --feather-text: #412514;
-  --feather-muted: #8f6c58;
-  --feather-hover: #fbe7d4;
-  --feather-shadow: 0 12px 32px rgba(141, 97, 67, 0.18);
-}
-
-.feather[data-theme="rose"] {
-  --feather-bg: #1d1118;
-  --feather-panel: #271620;
-  --feather-border: #4c2d3f;
-  --feather-accent: #ff79b3;
-  --feather-text: #fde8f4;
-  --feather-muted: #ca9db5;
-  --feather-hover: #341d2a;
-  --feather-shadow: 0 12px 34px rgba(27, 11, 20, 0.42);
-}
-
-.feather[data-theme="graphite"] {
-  --feather-bg: #13161b;
-  --feather-panel: #1b2027;
-  --feather-border: #303844;
-  --feather-accent: #d4ff5a;
-  --feather-text: #f6f8fb;
-  --feather-muted: #9fa8b8;
-  --feather-hover: #242b34;
-  --feather-shadow: 0 12px 32px rgba(6, 7, 10, 0.36);
-}
-
-.feather[data-theme="canyon"] {
-  --feather-bg: #20140f;
-  --feather-panel: #2b1d16;
-  --feather-border: #5b3a2b;
-  --feather-accent: #ffb067;
-  --feather-text: #fff1e6;
-  --feather-muted: #d5ab90;
-  --feather-hover: #38261e;
-  --feather-shadow: 0 14px 36px rgba(20, 9, 5, 0.42);
-}
-
-.feather[data-theme="midnight"] {
-  --feather-bg: #0b1020;
-  --feather-panel: #131a2e;
-  --feather-border: #2b3760;
-  --feather-accent: #9d8cff;
-  --feather-text: #f1efff;
-  --feather-muted: #a9b1cf;
-  --feather-hover: #1c2642;
-  --feather-shadow: 0 14px 38px rgba(4, 7, 18, 0.46);
-}
-
-.feather[data-theme="solarized"] {
-  --feather-bg: #002b36;
-  --feather-panel: #073642;
-  --feather-border: #586e75;
-  --feather-accent: #d6a900;
-  --feather-text: #eee8d5;
-  --feather-muted: #a7b7b7;
-  --feather-hover: #0d4653;
-  --feather-shadow: 0 14px 36px rgba(0, 23, 29, 0.42);
-}
-
-.feather[data-theme="lavender"] {
-  --feather-bg: #f6f2ff;
-  --feather-panel: #fff;
-  --feather-border: #d9ccef;
-  --feather-accent: #6941c6;
-  --feather-text: #2d2440;
-  --feather-muted: #6f6282;
-  --feather-hover: #eee7fb;
-  --feather-shadow: 0 12px 30px rgba(85, 61, 128, 0.16);
-}
-
-.feather[data-theme="mint"] {
-  --feather-bg: #effaf5;
-  --feather-panel: #fff;
-  --feather-border: #b8decf;
-  --feather-accent: #087a55;
-  --feather-text: #153d30;
-  --feather-muted: #56766b;
-  --feather-hover: #dcf3e9;
-  --feather-shadow: 0 12px 30px rgba(29, 103, 77, 0.16);
-}
-
-.feather[data-theme="ember"] {
-  --feather-bg: #21120e;
-  --feather-panel: #2d1812;
-  --feather-border: #5e3327;
-  --feather-accent: #ff9a62;
-  --feather-text: #fff0e8;
-  --feather-muted: #d3a18f;
-  --feather-hover: #3b2119;
-  --feather-shadow: 0 14px 38px rgba(22, 8, 4, 0.46);
-}
-
-.feather[data-theme="high-contrast"] {
-  --feather-bg: #000;
-  --feather-panel: #000;
-  --feather-border: #fff;
-  --feather-accent: #00ffff;
-  --feather-text: #fff;
-  --feather-muted: #e6e6e6;
-  --feather-hover: #262626;
-  --feather-shadow: 0 0 0 2px currentColor;
-}
-
+/* ThemeController sets each instance's palette from config.js. */
 .feather-hidden {
   display: none !important;
 }
@@ -192,13 +10,25 @@
   box-sizing: border-box;
 }
 .feather {
-  position: relative;
-  min-width: 0;
-  container-type: inline-size;
+  /* Default colors before initialization. */
+  --feather-bg: #0f1115;
+  --feather-panel: #151922;
+  --feather-border: #222938;
+  --feather-accent: #6ea8fe;
+  --feather-text: #e6e9ef;
+  --feather-muted: #98a2b3;
+  --feather-hover: #1a2030;
+  --feather-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
   --feather-control: 36px;
   --feather-gap: 3px;
   --feather-divider: color-mix(in srgb, var(--feather-border), var(--feather-text) 12%);
   --feather-selected: color-mix(in srgb, var(--feather-panel), var(--feather-accent) 15%);
+  --feather-min-height: 220px;
+  --feather-max-height: 600px;
+  --feather-source-tab-size: 4;
+  position: relative;
+  min-width: 0;
+  container-type: inline-size;
   max-width: 100%;
   border: 1px solid var(--feather-border);
   border-radius: 16px;
@@ -211,16 +41,12 @@
     Inter,
     Arial;
   color: var(--feather-text);
-  --feather-min-height: 220px;
-  --feather-max-height: 600px;
-  --feather-source-tab-size: 4;
 }
 .feather-toolbar,
 .feather-source-toolbar {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 16px;
+  flex: none;
   padding: 8px 10px;
   border-bottom: 1px solid var(--feather-border);
   background: var(--feather-panel);
@@ -233,6 +59,17 @@
   scrollbar-color: var(--feather-divider) transparent;
   scroll-padding-inline: 10px;
 }
+.feather-toolbar {
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.feather-source-toolbar,
+.feather-group {
+  gap: var(--feather-gap);
+}
+.feather-source-toolbar .feather-select {
+  margin-inline-end: 6px;
+}
 .feather-toolbar:empty,
 .feather-group:empty {
   display: none;
@@ -241,7 +78,6 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--feather-gap);
   flex: none;
 }
 .feather-group:not(:last-child)::after {
@@ -276,13 +112,8 @@
 .feather-color-trigger {
   width: var(--feather-control);
 }
-.feather-fixed-height .feather-editor {
-  height: var(--feather-height);
-}
-.feather-btn:enabled:hover,
+:is(.feather-btn, .feather-color-trigger, .feather-clear-color):enabled:hover,
 .feather-select:hover,
-.feather-color-trigger:enabled:hover,
-.feather-clear-color:enabled:hover,
 .feather-attribution a:hover {
   background: var(--feather-hover);
   color: var(--feather-text);
@@ -292,24 +123,16 @@
   background: var(--feather-selected);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--feather-accent), transparent 40%);
 }
-.feather-btn:disabled,
-.feather-color-trigger:disabled,
-.feather-clear-color:disabled,
+:is(.feather-btn, .feather-color-trigger, .feather-clear-color):disabled,
 .feather-select select:disabled {
   opacity: 0.45;
   cursor: default;
 }
-.feather-fancy {
+.feather-fancy,
+.feather-fancy .feather-dialog {
   box-shadow: var(--feather-shadow);
 }
-.feather-fancy :is(.feather-btn, .feather-select, .feather-color-trigger, .feather-clear-color) {
-  transition: transform 60ms ease, background-color 150ms ease;
-}
-.feather-fancy .feather-btn:enabled:active {
-  transform: scale(0.96);
-}
-.feather-btn svg,
-.feather-color-trigger svg {
+:is(.feather-btn, .feather-color-trigger) svg {
   display: block;
   width: 18px;
   height: 18px;
@@ -319,6 +142,10 @@
 .feather-color {
   background: var(--feather-bg);
   border: 1px solid var(--feather-divider);
+}
+.feather-select {
+  /* Keep the whole control reachable even with long custom font names. */
+  max-width: min(18rem, 100cqi - 20px);
 }
 .feather-select select {
   appearance: none;
@@ -393,9 +220,10 @@
   border-end-start-radius: 0;
   color: var(--feather-muted);
 }
-.feather-clear-color svg {
+:is(.feather-clear-color, .feather-attribution) svg {
   width: 14px;
   height: 14px;
+  flex: none;
 }
 .feather-editor {
   min-height: var(--feather-min-height);
@@ -407,12 +235,14 @@
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
+.feather-fixed-height .feather-editor {
+  height: var(--feather-height);
+}
 .feather-scrollable .feather-editor {
   max-height: var(--feather-max-height);
   overflow-y: auto;
 }
-.feather-editor[placeholder]:empty::before,
-.feather-editor[placeholder]:has(> br:only-child)::before {
+.feather-editor[placeholder]:is(:empty, :has(> br:only-child))::before {
   content: attr(placeholder);
   color: var(--feather-muted);
   pointer-events: none;
@@ -423,13 +253,6 @@
   display: flex;
   flex-direction: column;
   background: var(--feather-bg);
-}
-.feather-source-toolbar {
-  gap: var(--feather-gap);
-  flex-wrap: nowrap;
-}
-.feather-source-toolbar .feather-select {
-  margin-inline-end: 6px;
 }
 .feather-source-pane {
   position: relative;
@@ -456,7 +279,7 @@
   overflow: hidden;
   pointer-events: none;
   user-select: none;
-  color: var(--feather-text);
+  padding-bottom: calc(var(--feather-code-inset) + 24px);
 }
 .feather-gutter {
   width: var(--feather-gutter);
@@ -468,11 +291,8 @@
 }
 .feather-code {
   left: var(--feather-gutter);
+  color: var(--feather-text);
   padding-right: calc(var(--feather-code-inset) + 24px);
-}
-.feather-gutter,
-.feather-code {
-  padding-bottom: calc(var(--feather-code-inset) + 24px);
 }
 .feather-code::after {
   content: "\200b";
@@ -500,8 +320,7 @@
 .feather-source-wrapped .feather-gutter {
   display: none;
 }
-.feather-source-wrapped .feather-source,
-.feather-source-wrapped .feather-code {
+.feather-source-wrapped :is(.feather-source, .feather-code) {
   padding-right: var(--feather-code-inset);
   scrollbar-gutter: stable;
   white-space: pre-wrap;
@@ -538,15 +357,16 @@
   background: var(--feather-panel);
 }
 .feather-counters,
-.feather-attribution {
+.feather-attribution,
+.feather-attribution a,
+.feather-save-state {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
 }
 .feather-counters {
   flex-wrap: wrap;
   min-width: 0;
-  row-gap: 2px;
+  gap: 2px 7px;
   overflow-wrap: anywhere;
 }
 .feather-attribution {
@@ -558,8 +378,6 @@
   font-variant-numeric: tabular-nums;
 }
 .feather-attribution a {
-  display: inline-flex;
-  align-items: center;
   justify-content: center;
   width: 28px;
   height: 28px;
@@ -567,29 +385,17 @@
   color: currentColor;
   text-decoration: none;
 }
-.feather-attribution a:hover,
-.feather-attribution a:focus-visible {
+.feather-attribution a:is(:hover, :focus-visible) {
   color: var(--feather-text);
   opacity: 1;
 }
-.feather-attribution svg {
-  width: 14px;
-  height: 14px;
-  flex: none;
-}
-.feather-attribution-support {
-  color: currentColor;
-}
 .feather-save-state {
-  display: inline-flex;
-  align-items: center;
   min-height: 24px;
   padding: 2px 7px;
   border-radius: 999px;
   color: var(--feather-muted);
 }
-.feather-save-state[data-state="saving"],
-.feather-save-state[data-state="pending"] {
+.feather-save-state:is([data-state="saving"], [data-state="pending"]) {
   color: var(--feather-text);
 }
 .feather-save-state[data-state="error"] {
@@ -610,17 +416,17 @@
   overflow-x: auto;
 }
 
+.feather-editor :is(h1, h2, h3) {
+  margin: 0.8em 0 0.4em;
+}
 .feather-editor h1 {
   font-size: 1.6rem;
-  margin: 0.8em 0 0.4em;
 }
 .feather-editor h2 {
   font-size: 1.3rem;
-  margin: 0.8em 0 0.4em;
 }
 .feather-editor h3 {
   font-size: 1.1rem;
-  margin: 0.8em 0 0.4em;
 }
 .feather-editor p {
   margin: 0.5em 0;
@@ -628,7 +434,7 @@
 .feather-editor blockquote {
   margin: 0.8em 0;
   padding: 0.6em 0.9em;
-  border-left: 3px solid var(--feather-accent);
+  border-inline-start: 3px solid var(--feather-accent);
   background: var(--feather-hover);
 }
 .feather-editor code {
@@ -651,11 +457,10 @@
   border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--feather-border), transparent 15%);
   background: var(--feather-panel);
-  font-family: system-ui, sans-serif;
+  font: 12px/1.35 system-ui, sans-serif;
+  overflow-wrap: anywhere;
   color: var(--feather-text);
   box-shadow: none;
-  font-size: 12px;
-  line-height: 1.35;
   letter-spacing: 0.01em;
   pointer-events: none;
   opacity: 0;
@@ -667,13 +472,6 @@
 }
 .feather-tooltip.feather-fancy {
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28);
-  transform: translateY(4px) scale(0.98);
-  transition:
-    opacity 0.14s ease,
-    transform 0.14s ease;
-}
-.feather-tooltip.feather-fancy.is-visible {
-  transform: translateY(0) scale(1);
 }
 .feather-tooltip::after {
   content: "";
@@ -695,10 +493,7 @@
   top: -6px;
 }
 
-.feather-readonly .feather-editor,
-.feather-disabled .feather-editor,
-.feather-readonly .feather-source,
-.feather-disabled .feather-source {
+:is(.feather-readonly, .feather-disabled) :is(.feather-editor, .feather-source) {
   cursor: default;
 }
 .feather-disabled {
@@ -719,8 +514,10 @@
 .feather-dialog {
   width: min(430px, 100%);
   max-height: 100%;
+  max-height: min(100%, 100dvh - 16px);
   min-width: 0;
   overflow: auto;
+  scroll-padding-block: 24px;
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
   border: 1px solid var(--feather-border);
@@ -729,9 +526,6 @@
   color: var(--feather-text);
   background: var(--feather-panel);
   box-shadow: none;
-}
-.feather-fancy .feather-dialog {
-  box-shadow: var(--feather-shadow);
 }
 .feather-dialog h2 {
   margin: 0 0 14px;
@@ -748,19 +542,29 @@
   gap: 6px;
   margin: 0 0 12px;
 }
+.feather-dialog form:has([name="headerRow"]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 12px;
+}
+.feather-dialog form:has([name="headerRow"]) > :nth-child(n+3) {
+  grid-column: 1 / -1;
+}
 .feather-dialog-field label {
   font-weight: 600;
 }
-.feather-dialog-field input {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 44px;
+.feather-dialog-field input:not([type="checkbox"]),
+.feather-dialog-actions button {
   border: 1px solid var(--feather-border);
   border-radius: 9px;
-  padding: 7px 9px;
   color: var(--feather-text);
   background: var(--feather-bg);
   font: inherit;
+}
+.feather-dialog-field input:not([type="checkbox"]) {
+  width: 100%;
+  min-height: 44px;
+  padding: 7px 9px;
 }
 .feather-dialog-field input::file-selector-button {
   font: inherit;
@@ -778,9 +582,9 @@
 .feather-dialog-field small {
   color: var(--feather-muted);
 }
-.feather-dialog-field input:focus-visible {
+.feather-dialog :is(input, button):focus-visible {
   outline: 2px solid var(--feather-accent);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 .feather-dialog-error:empty {
   display: none;
@@ -797,14 +601,9 @@
   margin-top: 16px;
 }
 .feather-dialog-actions button {
-  min-height: 36px;
-  border: 1px solid var(--feather-border);
-  border-radius: 9px;
+  min-height: var(--feather-control);
   padding: 6px 13px;
-  color: var(--feather-text);
-  background: var(--feather-bg);
   cursor: pointer;
-  font: inherit;
 }
 .feather-dialog-actions .feather-dialog-confirm {
   font-weight: 650;
@@ -814,10 +613,6 @@
 .feather-dialog-actions button:enabled:hover {
   border-color: var(--feather-accent);
   background: var(--feather-selected);
-}
-.feather-dialog-actions button:focus-visible {
-  outline: 2px solid var(--feather-accent);
-  outline-offset: 2px;
 }
 .feather-dialog-actions button:disabled {
   cursor: not-allowed;
@@ -834,15 +629,24 @@
   gap: 8px 14px;
   margin: 8px 0;
 }
+.feather-dialog-checkbox,
 .feather-find-option {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 6px;
+}
+.feather-dialog-checkbox label,
+.feather-find-option {
+  line-height: 1.75;
   cursor: pointer;
 }
-.feather-find-option input {
-  width: auto;
-  min-height: auto;
+.feather-dialog input[type="checkbox"] {
+  color-scheme: normal;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--feather-accent);
 }
 .feather-find-count {
   min-width: 4.5em;
@@ -856,10 +660,7 @@
   display: flex;
   flex-direction: column;
   background: var(--feather-bg);
-  top: 0 !important;
-  left: 0 !important;
-  right: 0 !important;
-  bottom: 0 !important;
+  inset: 0 !important;
   width: 100vw !important;
   height: 100vh !important;
   height: 100dvh !important;
@@ -867,22 +668,18 @@
   border-radius: 0 !important;
 }
 
-.feather-fullscreen .feather-editor {
+.feather-fullscreen :is(.feather-editor, .feather-source-wrap, .feather-source-pane) {
   flex: 1;
   min-height: 0;
+}
+.feather-fullscreen .feather-editor {
   height: auto !important;
   max-height: none !important;
   overflow-y: auto;
 }
 
-.feather-fullscreen > .feather-toolbar,
 .feather-fullscreen > .feather-status {
   flex-shrink: 0;
-}
-.feather-fullscreen .feather-source-wrap,
-.feather-fullscreen .feather-source-pane {
-  flex: 1;
-  min-height: 0;
 }
 .feather-fullscreen .feather-source {
   height: 100% !important;
@@ -898,15 +695,20 @@
   margin: 1em 0;
 }
 
-.feather-editor table td,
-.feather-editor table th {
+.feather-editor table :is(td, th) {
   border: 1px solid var(--feather-border);
   padding: 8px 12px;
 }
 
+.feather-editor table :is(th, caption) {
+  text-align: start;
+  font-weight: 600;
+}
+.feather-editor table caption {
+  padding-bottom: 0.4em;
+}
 .feather-editor table th {
   background: var(--feather-panel);
-  font-weight: 600;
 }
 
 /* Video embed styles */
@@ -925,18 +727,16 @@
     color: CanvasText;
   }
   .feather-btn.is-active {
-    outline: 2px solid Highlight;
-    outline-offset: -3px;
+    border: 2px solid Highlight;
+  }
+  .feather-btn.is-active:focus-visible {
+    outline-offset: -6px;
   }
   .feather {
     border: 1px solid CanvasText;
   }
-  .feather-btn,
-  .feather-select,
-  .feather-color,
-  .feather-dialog,
-  .feather-dialog-field input,
-  .feather-dialog-actions button {
+  .feather,
+  .feather-tooltip {
     forced-color-adjust: auto;
   }
 }
@@ -954,15 +754,12 @@
   }
 }
 
-/* Accessibility improvements */
-
-.feather-btn:focus-visible,
-.feather-color-trigger:focus-visible,
-.feather-clear-color:focus-visible,
+/* Keep focus visible inside scrollable toolbars and editing surfaces. */
+:is(
+  .feather-btn, .feather-color-trigger, .feather-clear-color, .feather-source, .feather-editor
+):focus-visible,
 .feather-attribution a:focus-visible,
-.feather-select:focus-within,
-.feather-source:focus-visible,
-.feather-editor:focus-visible {
+.feather-select:focus-within {
   outline: 2px solid var(--feather-accent);
   outline-offset: -2px;
 }
@@ -979,7 +776,6 @@
   border: 3px solid var(--feather-accent);
   border-top-color: transparent;
   border-radius: 50%;
-  animation: feather-spin 0.8s linear infinite;
 }
 
 .feather-loading:not(:has(.feather-dialog))::after {
@@ -995,15 +791,30 @@
   margin-inline-end: 8px;
 }
 
-.feather-theme-transitions .feather-toolbar,
-.feather-theme-transitions .feather-editor,
-.feather-theme-transitions .feather-source-pane,
-.feather-theme-transitions .feather-source-toolbar,
-.feather-theme-transitions .feather-status {
-  transition:
-    color 0.15s ease,
-    background-color 0.15s ease,
-    border-color 0.15s ease;
+/* Opt in to motion so reduced motion never starts layout transitions. */
+@media (prefers-reduced-motion: no-preference) {
+  .feather-fancy :is(.feather-btn, .feather-select, .feather-color-trigger, .feather-clear-color) {
+    transition: transform 60ms, background-color 150ms;
+  }
+  .feather-fancy .feather-btn:enabled:active {
+    transform: scale(0.96);
+  }
+  .feather-tooltip.feather-fancy {
+    transform: translateY(4px) scale(0.98);
+    transition: opacity 140ms, transform 140ms;
+  }
+  .feather-tooltip.feather-fancy.is-visible {
+    transform: translateY(0) scale(1);
+  }
+  .feather-theme-transitions :is(
+    .feather-toolbar, .feather-editor, .feather-source-pane, .feather-source-toolbar, .feather-status
+  ) {
+    transition: color 150ms, background-color 150ms, border-color 150ms;
+  }
+  .feather-loading:not(:has(.feather-dialog))::after,
+  .feather-dialog-confirm[aria-disabled="true"]::before {
+    animation: feather-spin 0.8s linear infinite;
+  }
 }
 
 @keyframes feather-spin {
@@ -1023,9 +834,7 @@
     width: 36px;
     height: 36px;
   }
-  .feather-dialog-actions button,
-  .feather-dialog-field input {
-    min-height: 44px;
+  .feather-dialog :is(button, input:not([type="checkbox"])) {
     font-size: 16px;
   }
 }
@@ -1074,15 +883,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .feather *,
-  .feather *::before,
-  .feather *::after,
-  .feather-tooltip,
-  .feather-tooltip::before,
-  .feather-tooltip::after {
+  .feather * {
     scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
   }
 }

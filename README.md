@@ -6,9 +6,17 @@ It includes a configurable toolbar, visual and HTML source modes, themes, Englis
 
 [Live editor](https://misztersoul.github.io/FeatherText/) · [Examples](https://misztersoul.github.io/FeatherText/examples/) · [npm](https://www.npmjs.com/package/@misztersoul/feathertext) · [Documentation](docs/index.md) · [Security](SECURITY.md) · [MIT license](LICENSE)
 
-Current release: `0.3.3`. <!-- x-release-please-version -->
+Current release: `0.4.0`. <!-- x-release-please-version -->
 
 ## Install
+
+To install this exact release from GitHub, run
+
+```bash
+npm install https://github.com/MiszterSoul/FeatherText/releases/download/v0.4.0/misztersoul-feathertext-0.4.0.tgz
+```
+
+For the version currently on the npm registry, run
 
 ```bash
 npm install @misztersoul/feathertext
@@ -58,13 +66,12 @@ The original textarea remains the form field. FeatherText synchronizes its HTML 
 
 ## Browser bundle
 
+[Download the v0.4.0 browser files](https://github.com/MiszterSoul/FeatherText/releases/download/v0.4.0/feathertext-0.4.0.zip) and serve the included `dist/` directory alongside your page. The example below works with those files.
+
 ```html
-<link
-  rel="stylesheet"
-  href="https://cdn.jsdelivr.net/npm/@misztersoul/feathertext@0.3.3/dist/feathertext.min.css"
-/> <!-- x-release-please-version -->
+<link rel="stylesheet" href="./dist/feathertext.min.css" />
 <textarea id="editor" name="content"></textarea>
-<script src="https://cdn.jsdelivr.net/npm/@misztersoul/feathertext@0.3.3/dist/feathertext.min.js"></script> <!-- x-release-please-version -->
+<script src="./dist/feathertext.min.js"></script>
 <script>
   const editor = new FeatherText("#editor", {
     theme: "dark",
@@ -72,6 +79,41 @@ The original textarea remains the form field. FeatherText synchronizes its HTML 
   });
 </script>
 ```
+
+If the matching release is available on npm, jsDelivr also serves the pinned [stylesheet](https://cdn.jsdelivr.net/npm/@misztersoul/feathertext@0.4.0/dist/feathertext.min.css) <!-- x-release-please-version -->
+and [browser script](https://cdn.jsdelivr.net/npm/@misztersoul/feathertext@0.4.0/dist/feathertext.min.js). <!-- x-release-please-version -->
+
+## New in 0.4
+
+See the [browser benchmarks](docs/performance.md) and [feature comparison](docs/comparison.md) for the release background.
+
+The default toolbar order is unchanged. Add `superscript`, `subscript` and `find` wherever they fit. Enable `linkOnPaste` to turn selected words into a link by pasting a web address.
+
+```js
+const editor = new FeatherText("#article-body", {
+  toolbar: [
+    "format", "bold", "italic", "superscript", "subscript",
+    "|", "link", "table", "find", "|", "undo", "redo", "source",
+  ],
+  linkOnPaste: true,
+});
+
+editor.insertTable(3, 4, {
+  caption: "Monthly results",
+  headerRow: true,
+  headerColumn: true,
+});
+```
+
+| Action | Keyboard |
+| --- | --- |
+| Focus the toolbar and return to your selection | Alt+F10, then Escape |
+| Superscript or subscript | Ctrl+. or Ctrl+, |
+| Numbered or bulleted list | Ctrl+Shift+7 or Ctrl+Shift+8 |
+| Move forward or back in a table | Tab or Shift+Tab |
+| Find and replace | Ctrl+F |
+
+On macOS use Command for Ctrl and Option for Alt. At the final cell, Tab creates an undoable row if the table limits allow it. Try the **Field notes** sample in the [live editor](https://misztersoul.github.io/FeatherText/).
 
 ## What the editor provides
 
@@ -165,6 +207,8 @@ Your `/api/images` endpoint should accept the multipart `image` field and return
 ```js
 editor.getHTML();
 editor.getText();
+editor.getSelectedText();
+editor.selectAll();
 editor.setHTML("<p>Trusted application HTML</p>");
 editor.setUntrustedHTML(externalHtml);
 editor.clear();
@@ -257,6 +301,7 @@ See [Security](docs/security.md) for the complete trust-boundary documentation.
 ```bash
 npm ci
 npm run check
+npm run benchmark:browser
 ```
 
 Build the package and Pages site:

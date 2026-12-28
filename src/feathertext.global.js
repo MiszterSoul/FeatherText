@@ -1,8 +1,3 @@
-import FeatherText, { themes, version } from "./feathertext.performance-entry.js";
+import FeatherText from "./feathertext.performance-entry.js";
 
-FeatherText.themes = themes;
-FeatherText.version = version;
-
-if (typeof globalThis !== "undefined") {
-  globalThis.FeatherText = FeatherText;
-}
+globalThis.FeatherText = FeatherText;

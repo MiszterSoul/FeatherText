@@ -58,7 +58,7 @@ export class AutosaveManager {
     this.timer = null;
     this.destroyed = false;
     this.running = false;
-    this.schedulingSuspended = false;
+    this.restoringOptions = null;
     this.lastSavedValue = null;
     this.lastSavedMode = null;
     this.state = "disabled";
@@ -69,6 +69,7 @@ export class AutosaveManager {
 
   configure(value, legacyInterval) {
     this.stop();
+    if (this.destroyed) return this;
     this.options = normalizeAutosaveOptions(this.editor, value, legacyInterval);
     this.editor.autosaveKey = this.options.key;
     this.storage = null;
@@ -108,28 +109,35 @@ export class AutosaveManager {
     const options = this.options;
     this.running = true;
     this.setState("idle", "autosave.on");
-    if (this.running && this.options === options && offerRestore && options.restore)
+    if (offerRestore && options.restore && this.isCurrent(options, "idle"))
       this.offerRestore();
     return this;
   }
 
+  // Synchronous listeners can reconfigure autosave, even with the same key.
+  isCurrent(options, state) {
+    return this.running && this.options === options && this.state === state;
+  }
+
   schedule() {
-    if (
-      !this.options.enabled ||
-      !this.running ||
-      this.destroyed ||
-      this.schedulingSuspended
-    )
-      return false;
+    const options = this.options;
+    if (!this.running || this.restoringOptions === options) return false;
+    if (this.state === "available") {
+      this.dismissRestorePrompt();
+      if (!this.isCurrent(options, "available")) return false;
+    }
+    if (this.state !== "pending") {
+      this.setState("pending", "autosave.pending");
+      if (!this.isCurrent(options, "pending")) return false;
+    }
+    // A pending-state listener may itself have edited the document.
     this.cancelTimer();
-    this.setState("pending", "autosave.pending");
-    if (!this.running || this.state !== "pending") return false;
-    if (!this.options.debounce) return this.save();
+    if (!options.debounce) return this.save();
     this.timer = setTimeout(() => {
       this.timer = null;
       this.editor.autosaveTimer = null;
       this.save();
-    }, this.options.debounce);
+    }, options.debounce);
     this.editor.autosaveTimer = this.timer;
     return true;
   }
@@ -144,10 +152,11 @@ export class AutosaveManager {
       this.setState("saved", "autosave.saved");
       return true;
     }
+    const options = this.options;
     this.setState("saving", "autosave.saving");
-    if (!this.running || this.state !== "saving") return false;
+    if (!this.isCurrent(options, "saving")) return false;
     const editor = this.editor;
-    const key = this.options.key;
+    const key = options.key;
     try {
       storage.setItem(
         key,
@@ -162,6 +171,7 @@ export class AutosaveManager {
       this.fail("save", error);
       return false;
     }
+    if (!this.isCurrent(options, "saving")) return false;
     this.lastSavedValue = html;
     this.lastSavedMode = mode;
     this.setState("saved", "autosave.saved");
@@ -181,57 +191,60 @@ export class AutosaveManager {
   }
 
   offerRestore() {
+    const options = this.options;
     const draft = this.read();
-    if (!draft) return false;
+    if (!draft || !this.isCurrent(options, "idle")) return false;
     const mode = this.editor.isSource ? "source" : "editor";
-    if (draft.html === this.editor.getHTML() && draft.mode === mode) {
+    if (draft.mode === mode && draft.html === this.editor.getHTML()) {
       this.lastSavedValue = draft.html;
       this.lastSavedMode = draft.mode;
       return false;
     }
-    const options = this.options;
     this.setState("available", "autosave.available");
-    if (!this.running || this.options !== options || this.state !== "available")
-      return false;
+    if (!this.isCurrent(options, "available")) return false;
     const promise = this.editor.dialogs.open({
       title: this.editor.t("autosave.restoreTitle"),
       description: this.editor.t("autosave.restoreDescription"),
       confirmLabel: this.editor.t("autosave.restore"),
       cancelLabel: this.editor.t("autosave.notNow"),
       fields: [],
-      onConfirm: () => this.restore(draft),
+      onConfirm: () => this.restore(draft, options),
     });
     const promptDialog = promise.dialog;
+    if (!this.isCurrent(options, "available")) {
+      this.dismissRestorePrompt(promptDialog);
+      return false;
+    }
     this.promptDialog = promptDialog;
-    if (!this.running || this.options !== options || this.state !== "available")
-      this.dismissRestorePrompt();
     void promise.then(() => {
       if (this.promptDialog === promptDialog) this.promptDialog = null;
     });
     return true;
   }
 
-  restore(draft) {
-    if (!draft || !this.running || this.destroyed) return false;
+  restore(draft, options) {
+    if (!this.isCurrent(options, "available")) return false;
     const editor = this.editor;
-    const key = this.options.key;
     this.cancelTimer();
-    this.schedulingSuspended = true;
-    this.lastSavedValue = draft.html;
-    this.lastSavedMode = draft.mode;
+    this.restoringOptions = options;
     try {
       editor.flushHistory();
+      if (!this.isCurrent(options, "available")) return false;
       editor.setSourceMode(draft.mode === "source", {
         focus: false,
         history: false,
       });
+      if (!this.isCurrent(options, "available")) return false;
       editor.setContent(draft.html, { preserveSource: true });
     } finally {
-      this.schedulingSuspended = false;
+      this.restoringOptions = null;
     }
-    if (this.running) this.setState("restored", "autosave.restored");
+    if (!this.isCurrent(options, "available")) return false;
+    this.lastSavedValue = draft.html;
+    this.lastSavedMode = draft.mode;
+    this.setState("restored", "autosave.restored");
     editor.emit("autosaverestore", {
-      key,
+      key: options.key,
       html: draft.html,
       mode: draft.mode,
     });
@@ -240,24 +253,28 @@ export class AutosaveManager {
 
   clear() {
     this.cancelTimer();
-    this.dismissRestorePrompt();
     if (this.destroyed) return false;
+    const { editor, options, promptDialog } = this;
     const storage = this.resolveStorage();
     if (!storage) return false;
     try {
-      storage.removeItem(this.options.key);
-      this.lastSavedValue = null;
-      this.lastSavedMode = null;
-      this.setState("cleared", "autosave.cleared");
-      this.editor.emit("autosaveclear", { key: this.options.key });
-      return true;
+      storage.removeItem(options.key);
     } catch (error) {
       this.fail("clear", error);
       return false;
     }
+    if (this.options === options && !this.destroyed) {
+      this.lastSavedValue = null;
+      this.lastSavedMode = null;
+      this.setState("cleared", "autosave.cleared");
+      this.dismissRestorePrompt(promptDialog);
+    }
+    editor.emit("autosaveclear", { key: options.key });
+    return true;
   }
 
   setState(state, messageKey) {
+    if (this.destroyed) return;
     this.state = state;
     this.messageKey = messageKey;
     this.message = this.editor.t(messageKey);
@@ -286,25 +303,25 @@ export class AutosaveManager {
   }
 
   fail(operation, error) {
+    const { editor, options } = this;
     this.stop();
-    this.setState("error", "autosave.unavailable");
-    this.editor.emit("autosaveerror", {
+    if (this.options === options) this.setState("error", "autosave.unavailable");
+    editor?.emit("autosaveerror", {
       operation,
       error,
-      key: this.options.key,
+      key: options.key,
     });
-    this.editor.reportError?.(`autosave:${operation}`, error);
+    editor?.reportError?.(`autosave:${operation}`, error);
   }
 
   cancelTimer() {
-    if (this.timer) clearTimeout(this.timer);
+    if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     if (this.editor) this.editor.autosaveTimer = null;
   }
 
-  dismissRestorePrompt() {
-    const prompt = this.promptDialog;
-    this.promptDialog = null;
+  dismissRestorePrompt(prompt = this.promptDialog) {
+    if (this.promptDialog === prompt) this.promptDialog = null;
     if (prompt && this.editor?.dialogs.active?.dialog === prompt)
       this.editor.dialogs.close(false);
   }

@@ -66,6 +66,8 @@ This policy deliberately discards styling and many application-specific semantic
 
 Whichever option selects HTML, `handlePaste()` still passes the HTML through `sanitizeUntrustedHTML()` before `insertHTML`. A `pasteFilter` may return text, an HTML payload, a string (treated as text), `false` to block, or a falsy value to continue; HTML filter output is also baseline-cleaned.
 
+With `linkOnPaste: true`, pasting a single HTTP(S) URL over selected visual text creates a link. Explicit text mode disables this behavior, and custom filter results take precedence.
+
 This only governs clipboard handling. It does not sanitize initial content, trusted `setHTML()`, source mode, restored drafts, or direct plugin DOM writes.
 
 ## Source mode is trusted
@@ -74,7 +76,7 @@ Source mode is intentionally an HTML authoring surface, not a safe preview or sa
 
 - Entering source mode copies current visual `innerHTML` into the source textarea.
 - Source typing synchronizes the original form control.
-- Leaving source mode assigns the source string directly to visual `innerHTML`.
+- Leaving source mode parses the buffer as HTML and applies the resulting nodes without sanitization. Escaped text stays literal.
 - `pasteIntoSource()` and source find/replace directly update source HTML.
 - Lightweight source highlighting escapes the overlay for display, but that overlay escaping does **not** sanitize the value later applied to the editor.
 

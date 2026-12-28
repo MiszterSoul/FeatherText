@@ -24,6 +24,7 @@ Current source includes:
 - native buttons, inputs, checkboxes, number fields, file fields, and selects with programmatic labels;
 - active-state `aria-pressed` on source settings and common formatting buttons;
 - visible `:focus-visible` outlines;
+- Alt+F10 to focus the toolbar and Escape to return to the selected content;
 - Arrow Left/Right following text direction, wraparound and Home/End navigation across visible, enabled toolbar controls;
 - Escape from the source textarea to the syntax selector outside fullscreen, and native Tab navigation with smart tabs off;
 - shared help text when the original control has `aria-describedby`;
@@ -33,6 +34,8 @@ Current source includes:
 - dialog errors with `role="alert"` and async `aria-busy` state;
 - find-result and autosave state messages with polite live/status behavior;
 - image alternative-text input in the image dialog;
+- optional plain-text captions and scoped row and column headers in the table dialog;
+- Tab and Shift+Tab navigation in editable tables, including an undoable new row at the end when limits permit;
 - secure project/support attribution links with accessible labels and titles;
 - semantic read-only/disabled state mirrored to compatible original controls;
 - an `aria-hidden` source gutter/highlight overlay so the native textarea remains the exposed source control;
@@ -49,7 +52,7 @@ The implementation uses local dialogs; browser `prompt()` is absent.
 - Source highlighting overlays transparent visual text. Caret, selection, magnification, forced-colors, and speech-input behavior need manual review.
 - Fullscreen is a layout class, not the browser Fullscreen API or a modal focus scope.
 - The image dialog requests alternative text but cannot determine whether supplied text is meaningful.
-- Inserted tables do not provide a caption/header/scope authoring workflow.
+- Table captions and scoped headers are optional. Authors still need to choose meaningful labels and check complex merged-cell structures.
 - Custom themes can create insufficient contrast; built-ins still need a documented contrast measurement and manual high-contrast review.
 - `fancy` and theme transitions are optional; reduced-motion site behavior has an automated smoke test, but editor motion preference handling is not a complete audit.
 - Find/replace, draft restore, and media/table dialogs need manual announcement/error-recovery tests.

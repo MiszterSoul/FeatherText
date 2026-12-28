@@ -32,6 +32,8 @@ flowchart TD
 | `src/security.js`           | URL normalization, restricted video URLs, escaping, and conservative untrusted-HTML baseline   |
 | `src/command-adapter.js`    | Quarantine for deprecated `execCommand()` and `queryCommandState()` calls                      |
 | `src/commands.js`           | Built-in toolbar definitions and command dispatch                                              |
+| `src/toolbar.js`            | Visual and source controls, delegated command events and accessible button state               |
+| `src/text-model.js`         | Shared text extraction with optional DOM offsets for visual search                            |
 | `src/selection.js`          | Visual/source selection capture and restoration                                                |
 | `src/inline-style.js`       | Range-based text formatting and color removal across inline and block boundaries              |
 | `src/source-highlight.js`   | Escaped syntax highlighting of the original source buffer                                     |
@@ -50,7 +52,7 @@ flowchart TD
 
 1. Resolve an attached host element or selector; inherit `disabled`/`readOnly` when not explicitly configured.
 2. Create an instance config from defaults and overrides.
-3. Build the wrapper, toolbar, visual `contenteditable`, source controls/textarea/overlay, and optional status row immediately before the host.
+3. Build the wrapper, toolbar, visual `contenteditable`, source controls/textarea/overlay, and status row immediately before the host.
 4. Hide the original host while retaining its `name`, value, form association, and semantic state.
 5. Create a `ThemeController` and apply attributes/tokens to the **wrapper**.
 6. Create selection, command, dialog, find/replace, autosave, and transaction-history managers.
@@ -85,7 +87,7 @@ FeatherText uses HTML strings as its interchange format rather than an AST:
 - transaction snapshots store value, current mode, selection, label, and timestamp;
 - local drafts store `{ version: 1, html, mode, updatedAt }`.
 
-While source mode is active, normal source typing does not need to render into the hidden visual surface on every keystroke. Leaving source mode assigns the source string to `editor.innerHTML`. API operations such as `pasteIntoSource()` and source find/replace update both paths immediately.
+While source mode is active, normal source typing does not need to render into the hidden visual surface on every keystroke. Leaving source mode reuses the visual tree when the source is unchanged. Edits use a detached HTML parser. API operations such as `pasteIntoSource()` and source find/replace update both paths immediately.
 
 ### Form behavior
 
@@ -105,6 +107,10 @@ Mutation helpers follow a common flow:
 6. emit `change` and schedule autosave.
 
 Typing is debounced by `historyDebounceMs`; explicit commands/API/media/table/find-replace operations commit immediately. Undo/redo restores values and selections through `TransactionHistory`. History is in-memory and HTML-string based, not a collaborative operation log.
+
+Visual input serializes HTML once and passes the same value to form synchronization, immediate history and change notification. Debounced history takes a fresh snapshot when it flushes. Native command input is coalesced with the completed command so the host sees the final markup once. If a host callback replaces the content, the earlier update stops.
+
+The public entry re-exports the core class and its named exports. Compact ESM, CommonJS and minified browser builds use shorter private fields. The readable browser build and local source maps remain available for debugging.
 
 ## Focused runtime configuration
 
@@ -172,7 +178,7 @@ There are intentionally different trust paths:
 - HTML clipboard content and HTML `pasteFilter` results pass through that baseline;
 - links, images, videos, upload results, and attribution destinations pass through purpose-specific URL policies.
 
-The baseline cleaner is not a complete sanitizer. Source mode remains a trusted-author path because leaving it assigns raw source directly to `innerHTML`. Applications must own authoritative sanitization, upload validation, storage policy, authorization, output encoding, and CSP.
+The baseline cleaner is not a complete sanitizer. Source mode remains a trusted-author path because the editor parses and applies source markup without sanitization. Applications must own authoritative sanitization, upload validation, storage policy, authorization, output encoding, and CSP.
 
 ## Autosave
 

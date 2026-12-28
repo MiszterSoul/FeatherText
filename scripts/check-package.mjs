@@ -582,10 +582,15 @@ async function verifyEsmConsumer(consumerDirectory, version) {
   await writeFile(
     checkPath,
     `import assert from "node:assert/strict";
-import FeatherText, { themes, version } from "@misztersoul/feathertext";
+import FeatherText, { themes, version, iconMarkup, defaultConfig, sanitizeUntrustedHTML, normalizeSafeUrl, toSafeVideoEmbedUrl } from "@misztersoul/feathertext";
 assert.equal(typeof FeatherText, "function");
 assert.equal(typeof FeatherText.init, "function");
 assert.equal(typeof themes.dark, "object");
+assert.equal(defaultConfig.linkOnPaste, false);
+assert.match(iconMarkup.palette, /^<svg/);
+assert.equal(FeatherText.sanitizeUntrustedHTML, sanitizeUntrustedHTML);
+assert.equal(FeatherText.normalizeSafeUrl, normalizeSafeUrl);
+assert.equal(typeof toSafeVideoEmbedUrl, "function");
 assert.equal(version, ${JSON.stringify(version)});
 assert.equal(FeatherText.version, version);
 `,
@@ -604,6 +609,11 @@ const FeatherText = loaded.default || loaded;
 assert.equal(typeof FeatherText, "function");
 assert.equal(typeof FeatherText.init, "function");
 assert.equal(typeof loaded.themes.dark, "object");
+assert.equal(loaded.defaultConfig.linkOnPaste, false);
+assert.match(loaded.iconMarkup.theme, /^<svg/);
+assert.equal(FeatherText.sanitizeUntrustedHTML, loaded.sanitizeUntrustedHTML);
+assert.equal(FeatherText.normalizeSafeUrl, loaded.normalizeSafeUrl);
+assert.equal(typeof loaded.toSafeVideoEmbedUrl, "function");
 assert.equal(loaded.version, ${JSON.stringify(version)});
 assert.equal(FeatherText.version, loaded.version);
 `,

@@ -1,49 +1,46 @@
-import { iconMarkup } from "./icons.js";
+import { editorIcons } from "./icons.js";
+import { translations } from "./i18n.js";
 
-const button = (iconName, tip, action) => ({
-  icon: iconMarkup[iconName],
-  tip,
-  ...action,
-});
+export const buttons = {};
 
-export const buttons = {
-  bold: button("bold", "Bold (Ctrl+B)", { cmd: "bold" }),
-  italic: button("italic", "Italic (Ctrl+I)", { cmd: "italic" }),
-  underline: button("underline", "Underline (Ctrl+U)", { cmd: "underline" }),
-  strikethrough: button("strikethrough", "Strikethrough", {
-    cmd: "strikethrough",
-  }),
-  link: button("link", "Insert Link (Ctrl+K)", { handler: "insertLink" }),
-  unlink: button("unlink", "Remove Link", { cmd: "unlink" }),
-  image: button("image", "Insert Image", { handler: "insertImage" }),
-  video: button("video", "Insert Video", { handler: "insertVideo" }),
-  table: button("table", "Insert Table", { handler: "insertTable" }),
-  ul: button("ul", "Bullet List", { cmd: "insertUnorderedList" }),
-  ol: button("ol", "Numbered List", { cmd: "insertOrderedList" }),
-  indent: button("indent", "Increase Indent", { cmd: "indent" }),
-  outdent: button("outdent", "Decrease Indent", { cmd: "outdent" }),
-  alignleft: button("alignleft", "Align Left", { cmd: "justifyLeft" }),
-  aligncenter: button("aligncenter", "Align Center", { cmd: "justifyCenter" }),
-  alignright: button("alignright", "Align Right", { cmd: "justifyRight" }),
-  alignjustify: button("alignjustify", "Justify", { cmd: "justifyFull" }),
-  blockquote: button("blockquote", "Blockquote", {
-    cmd: "formatBlock",
-    value: "blockquote",
-  }),
-  code: button("code", "Code", { handler: "insertCode" }),
-  hr: button("hr", "Horizontal Line", { cmd: "insertHorizontalRule" }),
-  undo: button("undo", "Undo (Ctrl+Z)", { handler: "undo" }),
-  redo: button("redo", "Redo (Ctrl+Y)", { handler: "redo" }),
-  fullscreen: button("fullscreen", "Fullscreen", {
-    handler: "toggleFullscreen",
-  }),
-  source: button("source", "View Source", { handler: "toggleSource" }),
-  copy: button("copy", "Copy", { handler: "copyAction" }),
-  paste: button("paste", "Paste", { handler: "pasteAction" }),
-  clearformat: button("clearformat", "Clear Formatting", {
-    handler: "clearFormatting",
-  }),
-};
+function button(name, action = { cmd: name }) {
+  buttons[name] = {
+    icon: editorIcons[name],
+    tip: translations.en[`toolbar.${name}`],
+    ...action,
+  };
+}
+
+button("bold");
+button("italic");
+button("underline");
+button("strikethrough");
+button("superscript");
+button("subscript");
+button("link", { handler: "insertLink" });
+button("unlink");
+button("image", { handler: "insertImage" });
+button("video", { handler: "insertVideo" });
+button("table", { handler: "insertTable" });
+button("ul", { cmd: "insertUnorderedList" });
+button("ol", { cmd: "insertOrderedList" });
+button("indent");
+button("outdent");
+button("alignleft", { cmd: "justifyLeft" });
+button("aligncenter", { cmd: "justifyCenter" });
+button("alignright", { cmd: "justifyRight" });
+button("alignjustify", { cmd: "justifyFull" });
+button("blockquote", { cmd: "formatBlock", value: "blockquote" });
+button("code", { handler: "insertCode" });
+button("hr", { cmd: "insertHorizontalRule" });
+button("undo", { handler: "undo" });
+button("redo", { handler: "redo" });
+button("find", { handler: "openFindReplace" });
+button("fullscreen", { handler: "toggleFullscreen" });
+button("source", { handler: "toggleSource" });
+button("copy", { handler: "copyAction" });
+button("paste", { handler: "pasteAction" });
+button("clearformat", { handler: "clearFormatting" });
 
 export class CommandManager {
   constructor(editor, adapter) {
@@ -52,10 +49,22 @@ export class CommandManager {
   }
 
   execute(command, value = null, options = {}) {
-    if (this.editor.isMutationBlocked() && options.mutating !== false)
-      return false;
-    const result = this.adapter.execute(command, value);
-    if (options.mutating !== false && options.record !== false) {
+    if (options.mutating !== false) {
+      if (this.editor.isMutationBlocked() || this.editor.isSource) return false;
+      // Browser commands act on the document selection, even across instances.
+      if (!this.editor.selectionManager.range()) this.editor.focus();
+    }
+    const record = options.mutating !== false && options.record !== false;
+    if (record) this.editor.flushHistory();
+    const previous = this.executing;
+    let result;
+    try {
+      this.executing = true;
+      result = this.adapter.execute(command, value);
+    } finally {
+      this.executing = previous;
+    }
+    if (record && result) {
       this.editor.commitMutation(options.label || `command:${command}`, {
         nativeInput: options.nativeInput !== false,
       });
@@ -72,6 +81,7 @@ export class CommandManager {
     if (definition.handler) return this.editor[definition.handler]();
     if (typeof definition.exec === "function") {
       if (this.editor.isMutationBlocked()) return false;
+      this.editor.flushHistory();
       const result = definition.exec(this.editor);
       this.editor.commitMutation(`command:${name}`, { nativeInput: true });
       return result;

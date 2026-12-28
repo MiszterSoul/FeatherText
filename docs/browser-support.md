@@ -2,16 +2,16 @@
 
 ## Current automated evidence
 
-The 0.3.3 Playwright matrix includes these projects.
+The 0.4.0 Playwright matrix includes these projects.
 
 | Playwright project | Engine or device profile | E2E cases |
 | --- | --- | ---: |
-| `chromium` | Chromium 151 | 28 |
-| `firefox` | Firefox 153 | 28 |
-| `webkit` | WebKit 26.5 | 28 |
-| `mobile` | Pixel 5 on Chromium 151 | 28 |
-| `tablet` | iPad Pro 11 on WebKit 26.5 | 28 |
-| **Total** | Five projects | **140** |
+| `chromium` | Chromium 151 | 38 |
+| `firefox` | Firefox 153 | 38 |
+| `webkit` | WebKit 26.5 | 38 |
+| `mobile` | Pixel 5 on Chromium 151 | 38 |
+| `tablet` | iPad Pro 11 on WebKit 26.5 | 38 |
+| **Total** | Five projects | **190** |
 
 The separate [accessibility suite](accessibility.md) includes 14 full-document axe scans and two keyboard tests.
 
@@ -44,7 +44,10 @@ The E2E cases cover these workflows.
 - encoded and large source-buffer preservation;
 - read-only and disabled interaction blocking;
 - asynchronous image-upload adapter behavior;
-- bounded table insertion;
+- table limits, captions, scoped headers, Tab navigation and row undo;
+- subscript, superscript, list shortcuts, composing key events and Alt+F10 focus restoration;
+- link-on-paste with a simulated clipboard event, single form notification and undo;
+- selection and command isolation across multiple editors;
 - destroy/reinitialize lifecycle and value retention;
 - toolbar Arrow/Home/End navigation;
 - generated-site horizontal overflow at 320px;

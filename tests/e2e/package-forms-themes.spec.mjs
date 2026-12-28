@@ -56,6 +56,13 @@ test.describe("built package, forms, and themes", () => {
     expect(browserGlobal.constructor).toBe("function");
     expect(browserGlobal.init).toBe("function");
     expect(browserGlobal.version).toEqual(expect.any(String));
+    const version = browserGlobal.version;
+    await expect(page.locator("#install-command")).toHaveText(
+      `npm install https://github.com/MiszterSoul/FeatherText/releases/download/v${version}/misztersoul-feathertext-${version}.tgz`,
+    );
+    await page.getByRole("button", { name: "Field notes" }).click();
+    await expect(page.locator(".demo-card caption")).toHaveText("Noon readings");
+    await expect(page.locator('.demo-card th[scope="row"]')).toHaveCount(2);
   });
 
   test("typing synchronizes the backing textarea and native form reset restores the initial value", async ({

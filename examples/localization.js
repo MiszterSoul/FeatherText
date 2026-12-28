@@ -38,6 +38,8 @@
       "bold",
       "italic",
       "underline",
+      "superscript",
+      "subscript",
       "|",
       "link",
       "blockquote",
@@ -47,6 +49,7 @@
       "|",
       "undo",
       "redo",
+      "find",
       "source",
     ],
     onChange() {

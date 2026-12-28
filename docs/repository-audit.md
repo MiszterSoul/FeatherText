@@ -1,6 +1,12 @@
 # Repository audit
 
-## December 2026 review
+## 0.4.0 review
+
+The public entry now exposes the named exports declared in `index.d.ts`. The package check exercises the default class, policy helpers and configuration in both module formats. The visual and source toolbars share a control module. The text model serves search and plain-text extraction. The development lockfile updates `parse5` and its `entities` dependency. No runtime dependency was added.
+
+See [performance evidence](performance.md), [automated browser coverage](browser-support.md) and [accessibility coverage](accessibility.md).
+
+## 0.3.3 review
 
 FeatherText 0.3.3 keeps the textarea-backed API and zero runtime dependencies. The release includes the following changes.
 

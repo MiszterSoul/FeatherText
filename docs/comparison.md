@@ -4,6 +4,19 @@ Snapshot date: **2026-07-28**. This page compares documented architecture, setup
 
 Licenses, product terms, versions, and hosted offerings can change. Verify the exact artifact and terms you intend to ship, with legal review where appropriate.
 
+## Editing workflows reviewed for 0.4.0
+
+The December 2026 review focused on common authoring tasks. These features use FeatherText's own commands, selection management, dialogs and history.
+
+| Workflow | Reference | FeatherText behavior |
+| --- | --- | --- |
+| Inline scripts and list shortcuts | [Quill formats](https://quilljs.com/docs/formats) and [Tiptap keyboard shortcuts](https://tiptap.dev/docs/editor/core-concepts/keyboard-shortcuts) | Optional subscript and superscript controls plus shortcuts for both scripts and both list styles. |
+| Paste a web address over a selection | [Tiptap Link](https://tiptap.dev/docs/editor/extensions/marks/link#linkonpaste) | `linkOnPaste` is off by default. A single HTTP(S) URL can link selected text while retaining inline formatting. |
+| Keyboard access | [TinyMCE shortcuts](https://www.tiny.cloud/docs/tinymce/latest/keyboard-shortcuts/) and [table navigation](https://www.tiny.cloud/docs/tinymce/latest/table-options/#table_tab_navigation) | Alt+F10 opens the toolbar, Escape returns to the selection, and Tab moves through cells. |
+| Accessible data tables | [CKEditor 5 tables](https://ckeditor.com/docs/ckeditor5/latest/features/tables/tables.html) | The insert dialog and JavaScript API support plain-text captions and scoped column and row headers. |
+
+The older architecture and licensing comparison below remains dated to its original review.
+
 ## FeatherText positioning
 
 **A lightweight, free, framework-independent rich-text editor focused on speed, clarity, and practical customization.**
@@ -23,14 +36,14 @@ That positioning describes project intent, not a measured claim that FeatherText
 
 Only FeatherText’s local repository was inspected directly for this document. Other entries summarize their official documentation and were not independently tested.
 
-## FeatherText evidence available
+## FeatherText evidence from the July 2026 snapshot
 
-Current local evidence includes:
+See [browser support](browser-support.md) and [performance](performance.md) for the updated 0.4.0 measurements. The original review recorded the following results.
 
 - 74 Node/JSDOM unit/regression tests;
 - 18 Playwright E2E cases each on Chromium 151, Firefox 153, WebKit 26.5, Mobile Chrome profile, and Tablet WebKit profile (90 executions);
 - 12 full-document axe checks across Chromium and the Mobile Chrome profile;
-- current artifact measurements of 27.90 KiB JavaScript gzip and 4.57 KiB CSS gzip;
+- artifact measurements of 27.90 KiB JavaScript gzip and 4.57 KiB CSS gzip;
 - a validated 159,373-byte npm tarball containing exactly 11 files;
 - historical FeatherText-only size/JSDOM measurements in [`baseline.md`](baseline.md) and [`performance.md`](performance.md).
 

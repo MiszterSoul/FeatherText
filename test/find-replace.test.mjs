@@ -2,11 +2,32 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import FeatherText from "../src/feathertext.js";
-import { installDom } from "./helpers.mjs";
+import { installDom, selectText } from "./helpers.mjs";
 
 function dispatchInput(window, element) {
   element.dispatchEvent(new window.Event("input", { bubbles: true }));
 }
+
+test("the dialog only prefills from a selection inside its own editor", () => {
+  const fixture = installDom(
+    '<textarea id="editor">local</textarea><textarea id="other">private</textarea>',
+  );
+  try {
+    const editor = new FeatherText("#editor");
+    const other = new FeatherText("#other");
+    selectText(fixture.window, other.editor.firstChild);
+    editor.openFindReplace();
+    assert.equal(editor.findReplaceManager.active.term.value, "");
+    editor.closeFindReplace();
+    selectText(fixture.window, editor.editor.firstChild);
+    editor.openFindReplace();
+    assert.equal(editor.findReplaceManager.active.term.value, "local");
+    editor.destroy();
+    other.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
 
 test("Ctrl/Cmd+F opens a labelled local find/replace dialog with all required actions", () => {
   const fixture = installDom();
@@ -115,6 +136,55 @@ test("find options support case-sensitive and whole-word matching with cyclic na
       editor.find("cat", { matchCase: true, wholeWord: true }).total,
       2,
     );
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("navigation reuses matches but follows synchronous and observed DOM edits", async () => {
+  const fixture = installDom();
+  try {
+    const editor = new FeatherText("#editor");
+    editor.setHTML("<p>cat <b>cat</b></p>");
+    editor.find("cat");
+    const matches = editor.findReplaceManager.matches;
+    assert.equal(editor.findNext().current, 2);
+    assert.equal(editor.findReplaceManager.matches, matches);
+
+    editor.editor.innerHTML = "<p><i>cat</i> cat</p>";
+    assert.equal(editor.findPrevious().current, 1);
+    const italic = editor.editor.querySelector("i");
+    assert.equal(fixture.window.getSelection().anchorNode, italic.firstChild);
+    italic.setAttribute("contenteditable", "false");
+    assert.equal(editor.findNext().total, 1);
+    italic.nextSibling.data = " dog";
+    await Promise.resolve();
+    assert.equal(editor.findPrevious().total, 0);
+
+    italic.removeAttribute("contenteditable");
+    assert.equal(editor.replace("kitten"), false);
+    assert.equal(fixture.window.getSelection().toString(), "cat");
+    assert.equal(editor.replace("kitten"), true);
+    assert.equal(italic.textContent, "kitten");
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("source navigation detects direct edits and respects new search options", () => {
+  const fixture = installDom();
+  try {
+    const editor = new FeatherText("#editor");
+    editor.setHTML("cat Cat cat").toggleSource();
+    assert.equal(editor.findPrevious("cat", { matchCase: true }).current, 2);
+    assert.equal(editor.findNext().current, 1);
+    editor.source.value = "Cat cat Cat";
+    assert.equal(editor.findPrevious().total, 1);
+    assert.equal(editor.source.selectionStart, 4);
+    assert.equal(editor.findNext("cat", { matchCase: false }).total, 3);
+    assert.equal(editor.source.selectionStart, 0);
     editor.destroy();
   } finally {
     fixture.cleanup();
@@ -251,6 +321,26 @@ test("replace all handles matches sharing text nodes and inline boundaries", () 
     assert.equal(
       editor.getHTML(),
       "<p>longer<strong>longer</strong> and longerlonger</p>",
+    );
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("replace all writes each affected text node once and inserts replacement literally", () => {
+  const fixture = installDom();
+  try {
+    const editor = new FeatherText("#editor");
+    editor.setHTML(`<p>${"abc".repeat(1000)}a<b>b</b>cabc</p><p>unchanged</p>`);
+    const observer = new fixture.window.MutationObserver(() => {});
+    observer.observe(editor.editor, { subtree: true, characterData: true });
+    assert.equal(editor.replaceAll("abc", "$&"), 1002);
+    assert.equal(observer.takeRecords().length, 3);
+    observer.disconnect();
+    assert.equal(
+      editor.getHTML(),
+      `<p>${"$&amp;".repeat(1001)}<b></b>$&amp;</p><p>unchanged</p>`,
     );
     editor.destroy();
   } finally {

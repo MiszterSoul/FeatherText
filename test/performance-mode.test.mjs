@@ -1,60 +1,33 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { JSDOM } from "jsdom";
 
-import FeatherText from "../src/feathertext.performance-entry.js";
+import * as core from "../src/feathertext.js";
+import FeatherText, * as entry from "../src/feathertext.performance-entry.js";
+import { installDom } from "./helpers.mjs";
 
-function installDom(markup = '<textarea id="editor"></textarea>') {
-  const dom = new JSDOM(`<!doctype html><html><body>${markup}</body></html>`, {
-    pretendToBeVisual: true,
-    url: "http://localhost/",
-  });
+test("the public entry exposes the core constructor and named exports", () => {
+  for (const [name, value] of Object.entries(core)) {
+    assert.equal(entry[name], value, name);
+  }
+});
 
-  const { window } = dom;
-  const previous = {
-    window: globalThis.window,
-    document: globalThis.document,
-    navigator: globalThis.navigator,
-    Node: globalThis.Node,
-    NodeFilter: globalThis.NodeFilter,
-    HTMLElement: globalThis.HTMLElement,
-    Event: globalThis.Event,
-    CustomEvent: globalThis.CustomEvent,
-    getSelection: globalThis.getSelection,
-  };
-
-  const document = window.document;
-  document.execCommand = () => true;
-  document.queryCommandState = () => false;
-  window.requestAnimationFrame = window.requestAnimationFrame || ((callback) => setTimeout(() => callback(Date.now()), 0));
-  window.cancelAnimationFrame = window.cancelAnimationFrame || ((handle) => clearTimeout(handle));
-
-  globalThis.window = window;
-  globalThis.document = document;
-  globalThis.navigator = window.navigator;
-  globalThis.Node = window.Node;
-  globalThis.NodeFilter = window.NodeFilter;
-  globalThis.HTMLElement = window.HTMLElement;
-  globalThis.Event = window.Event;
-  globalThis.CustomEvent = window.CustomEvent;
-  globalThis.getSelection = window.getSelection.bind(window);
-
-  return {
-    document,
-    cleanup() {
-      dom.window.close();
-      globalThis.window = previous.window;
-      globalThis.document = previous.document;
-      globalThis.navigator = previous.navigator;
-      globalThis.Node = previous.Node;
-      globalThis.NodeFilter = previous.NodeFilter;
-      globalThis.HTMLElement = previous.HTMLElement;
-      globalThis.Event = previous.Event;
-      globalThis.CustomEvent = previous.CustomEvent;
-      globalThis.getSelection = previous.getSelection;
-    },
-  };
-}
+test("fancy effects require a boolean opt-in for every configuration path", () => {
+  const { cleanup } = installDom();
+  try {
+    const editor = new FeatherText("#editor", { fancy: "true" });
+    const tooltip = editor.ensureTooltip();
+    assert.equal(editor.config.fancy, false);
+    editor.setFancy(true).setConfig({ fancy: 1 });
+    assert.equal(editor.config.fancy, false);
+    editor.setFancy(true).setFancy("false");
+    assert.equal(editor.config.fancy, false);
+    assert.equal(editor.wrapper.classList.contains("feather-fancy"), false);
+    assert.equal(tooltip.classList.contains("feather-fancy"), false);
+    editor.destroy();
+  } finally {
+    cleanup();
+  }
+});
 
 test("fancy effects are disabled by default", () => {
   const { document, cleanup } = installDom();
@@ -116,6 +89,24 @@ test("encoded source tags decode without altering encoded text inside real marku
     assert.equal(editor.renderSourceToHTML("&#60;p&#62;Hello&#60;/p&#62;"), "<p>Hello</p>");
     assert.equal(editor.renderSourceToHTML("<p>&lt;code&gt;</p>"), "<p>&lt;code&gt;</p>");
     assert.equal(editor.renderSourceToHTML("Fish &amp; Chips"), "Fish &amp; Chips");
+  } finally {
+    cleanup();
+  }
+});
+
+test("the public entry preserves encoded text from untrusted input across mode and history changes", () => {
+  const { cleanup } = installDom();
+  try {
+    const editor = new FeatherText("#editor");
+    const encoded = "&lt;em&gt;example&lt;/em&gt;";
+    editor.setUntrustedHTML(encoded);
+    assert.equal(editor.getHTML(), encoded);
+    editor.toggleSource().toggleSource();
+    assert.equal(editor.getHTML(), encoded);
+    editor.setHTML("updated").undo();
+    assert.equal(editor.getHTML(), encoded);
+    assert.equal(editor.getText(), "<em>example</em>");
+    editor.destroy();
   } finally {
     cleanup();
   }

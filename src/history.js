@@ -33,27 +33,17 @@ export class TransactionHistory {
     this.notify("reset", entry);
   }
 
-  schedule(label = "typing") {
+  schedule(label = "typing", html) {
     if (this.restoring) return false;
+    if (!this.delay) return this.commit(label, html);
     this.pendingLabel = label;
-    if (!this.delay) return this.commit(label);
     if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      this.timer = null;
-      const pending = this.pendingLabel || label;
-      this.pendingLabel = null;
-      this.commit(pending);
-    }, this.delay);
+    this.timer = setTimeout(() => this.flush(), this.delay);
     return true;
   }
 
   flush() {
-    if (!this.timer && !this.pendingLabel) return false;
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
-    const label = this.pendingLabel || "typing";
-    this.pendingLabel = null;
-    return this.commit(label);
+    return this.pendingLabel !== null && this.commit(this.pendingLabel);
   }
 
   cancelPending() {
@@ -62,10 +52,10 @@ export class TransactionHistory {
     this.pendingLabel = null;
   }
 
-  commit(label = "change") {
+  commit(label = "change", html) {
     if (this.restoring) return false;
     this.cancelPending();
-    const entry = cloneEntry(this.snapshot(label));
+    const entry = this.snapshot(label, html);
     const current = this.entries[this.index];
     if (current && current.value === entry.value) {
       current.selection = entry.selection;

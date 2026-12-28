@@ -2,8 +2,45 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import FeatherText from "../src/feathertext.js";
-import { PROJECT_URL, SUPPORT_URL, themes } from "../src/config.js";
+import {
+  PROJECT_URL,
+  SUPPORT_URL,
+  copyConfig,
+  createConfig,
+  defaultConfig,
+  themes,
+} from "../src/config.js";
 import { installDom, installMatchMedia } from "./helpers.mjs";
+
+test("configuration copies isolate arrays and settings while preserving plugin and storage references", () => {
+  const plugin = () => {};
+  const storage = {};
+  const supplied = {
+    plugins: [plugin],
+    theme: { bg: "#fff" },
+    autosave: { storage },
+    toolbar: ["bold"],
+  };
+  const config = createConfig(supplied);
+  const copy = copyConfig(config);
+  for (const key of ["plugins", "theme", "autosave", "toolbar"]) {
+    assert.notEqual(config[key], supplied[key]);
+    assert.notEqual(copy[key], config[key]);
+    assert.deepEqual(copy[key], supplied[key]);
+  }
+  assert.equal(copy.plugins[0], plugin);
+  assert.equal(copy.autosave.storage, storage);
+  assert.notEqual(config.fonts, defaultConfig.fonts);
+  assert.deepEqual(createConfig({ fonts: null }, config).fonts, []);
+});
+
+test("link on paste is disabled by default and requires an explicit opt-in", () => {
+  assert.equal(defaultConfig.linkOnPaste, false);
+  assert.equal(createConfig({ linkOnPaste: "true" }).linkOnPaste, false);
+  const enabled = createConfig({ linkOnPaste: true });
+  assert.equal(copyConfig(enabled).linkOnPaste, true);
+  assert.equal(createConfig({ theme: "light" }, enabled).linkOnPaste, true);
+});
 
 test("themes are isolated per wrapper and never mutate host documentElement state", () => {
   const fixture = installDom(
@@ -71,7 +108,9 @@ test("built-in themes expose complete tokens including the expanded palettes", (
   ];
 
   assert.deepEqual(Object.keys(themes), expected);
+  assert.ok(Object.isFrozen(themes));
   for (const [name, tokens] of Object.entries(themes)) {
+    assert.ok(Object.isFrozen(tokens));
     assert.deepEqual(Object.keys(tokens), tokenKeys, `${name} tokens changed`);
     for (const token of Object.values(tokens)) assert.ok(token.trim());
   }

@@ -1,10 +1,10 @@
 # API reference
 
-This reference covers FeatherText `0.3.3` and its TypeScript declarations. Pin an exact version and test your integration before upgrading.
+This reference covers FeatherText `0.4.0` and its TypeScript declarations. Pin an exact version and test your integration before upgrading.
 
 ## Package entry points
 
-A successful build creates the package-facing outputs configured in `package.json`:
+The build creates these package entries. The browser build at `dist/feathertext.js` remains readable for debugging. Module builds and the standalone minified script shorten private fields, so extensions should rely on documented members.
 
 | Entry/output                             | Purpose                    |
 | ---------------------------------------- | -------------------------- |
@@ -67,7 +67,7 @@ import FeatherText, {
   type FeatherTextPlugin,
   type FindResult,
   type Theme,
-} from "feathertext";
+} from "@misztersoul/feathertext";
 
 const config: FeatherTextConfig = {
   theme: "auto",
@@ -163,7 +163,7 @@ History entries capture active HTML/source value, mode, selection, label, and ti
 
 | Option            | Type       | Default                   | Behavior                           |
 | ----------------- | ---------- | ------------------------- | ---------------------------------- |
-| `toolbar`         | `string[]` | full built-in list        | A vertical bar (`\|`) starts a group |
+| `toolbar`         | `string[]` | default groups        | A vertical bar (`\|`) starts a group |
 | `headings`        | `string[]` | `P`, `H1`…`H6`            | Format select entries              |
 | `fonts`           | `string[]` | eight common system fonts | Font-family choices                |
 | `fontSizes`       | `string[]` | `10px`…`36px`             | Font-size choices                  |
@@ -171,7 +171,7 @@ History entries capture active HTML/source value, mode, selection, label, and ti
 | `tableMaxRows`    | `number`   | `20`                      | Bounds insertion and row growth    |
 | `tableMaxColumns` | `number`   | `20`                      | Bounds insertion and column growth |
 
-Controls follow the configured order. Text color and highlighting each have a separate clear button. Editors up to 640 CSS pixels wide scroll their toolbar horizontally, including when embedded in a wider page. Source mode disables visual-only formatting commands.
+Controls follow the configured order. The optional `superscript` and `subscript` buttons apply inline formatting. The optional `find` button opens the search dialog in either mode, including read-only mode. These controls are available without changing the existing default toolbar. Text color and highlighting each have a separate clear button. Editors up to 640 CSS pixels wide scroll their toolbar horizontally, including when embedded in a wider page. Source mode disables visual-only formatting commands.
 
 Unknown toolbar names are ignored unless a matching custom definition exists in `buttons`. The `P` format option maps to `formatBlock` with `div` in the current command implementation.
 
@@ -215,6 +215,7 @@ Missing/empty custom values fall back to dark tokens. Unknown theme strings reso
 | `sanitizePaste` | `boolean`                    | `true`   | In `pasteMode: "auto"`, selects plain text when true and HTML when false |
 | `pasteMode`     | `"auto" \| "text" \| "html"` | `"auto"` | Built-in clipboard content choice                                        |
 | `pasteFilter`   | function or `null`           | `null`   | Transforms/blocks payload before built-in choice                         |
+| `linkOnPaste`   | `boolean`                    | `false`  | Link selected visual text when pasting a single HTTP(S) URL |
 | `imageUpload`   | function or `null`           | `null`   | Application upload adapter used by the image dialog, pasted files, and dropped files |
 
 `pasteFilter(payload, event, editor)` receives:
@@ -234,6 +235,8 @@ It may return:
 - a string, treated as text;
 - `false` to block insertion;
 - `null`/`undefined`/another falsy value to use configured selection.
+
+With `linkOnPaste: true`, a pasted HTTP(S) URL can wrap a nonempty selection or update an existing link. Formatting is preserved and the link opens with `rel="noopener noreferrer"`. The image hook, an explicit paste filter result, and `pasteMode: "text"` take precedence. The toolbar clipboard action also honors `linkOnPaste`. Source mode keeps its normal text insertion behavior.
 
 HTML selected by any paste path is passed through `sanitizeUntrustedHTML()` before insertion. `sanitizePaste` is the mode switch, not the sanitizer itself.
 
@@ -265,7 +268,7 @@ Configure this callback with your application's upload endpoint to enable the im
 
 The source language selector changes lightweight display tokenization among HTML, CSS, JavaScript, XML, and JSON. It does not validate, lint, format, execute, or sanitize source.
 
-> **Trust limitation:** source mode is a trusted-author path. Leaving source mode assigns raw source directly to visual `innerHTML`. `pasteIntoSource()` and source-mode find/replace also bypass the untrusted-HTML baseline. Do not place attacker-controlled HTML in source mode or treat source output as sanitized.
+> **Trust limitation:** source mode is a trusted-author path. Leaving source mode parses and applies the source as HTML without sanitization. `pasteIntoSource()` and source-mode find/replace also bypass the untrusted-HTML baseline. Do not place attacker-controlled HTML in source mode or treat source output as sanitized.
 
 `startInSource` is read at construction. Use `setSourceMode()` for runtime switching.
 
@@ -365,7 +368,15 @@ Returns `source.value` while source mode is active; otherwise returns visual `in
 
 ### `getText(): string`
 
-Returns visual `innerText` (or `textContent` fallback). During active source typing, the hidden visual surface can lag until source is applied; use `getHTML()` for the authoritative active value.
+Reads the active content. Visual editing uses `innerText` where available. In source mode the current buffer is parsed as HTML for text extraction. Paragraphs, table cells and line breaks stay separate, and script and style contents are omitted.
+
+### `getSelectedText(): string`
+
+Returns selected text inside this editor. An outside selection returns the empty string. In source mode it returns the selected substring of the HTML buffer.
+
+### `selectAll(): this`
+
+Focuses the active surface and selects its contents. This works in read-only mode. Disabled and destroyed editors ignore the call.
 
 ### `setHTML(html): this`
 
@@ -373,7 +384,7 @@ Stringifies non-null input (nullish becomes empty), updates visual/source/origin
 
 ### `setUntrustedHTML(html): this`
 
-Applies `sanitizeUntrustedHTML(html, { document: editor.document })`, then follows `setHTML`-equivalent state/notification behavior.
+Cleans the parsed document with the same baseline allowlist as `sanitizeUntrustedHTML` before inserting it. Encoded markup remains text. State and notifications follow `setHTML`.
 
 ### `pasteIntoSource(sourceText): this | false`
 
@@ -482,7 +493,7 @@ Calls `setSourceMode(!isSource)`.
 
 Options are `{ focus?: boolean, history?: boolean }`.
 
-Entering source mode copies visual HTML to source, switches visibility, applies preferences, and renders gutter/highlighting. Leaving applies raw source directly to visual HTML, synchronizes the host/counters, and commits `source:apply` unless `history: false`.
+Entering source mode copies visual HTML to source, switches visibility, applies preferences, and renders gutter/highlighting. Leaving applies edited source as HTML, reuses the existing visual tree if unchanged, synchronizes the host/counters, and commits `source:apply` unless `history: false`.
 
 Mode changes schedule autosave and emit `sourcechange`. `focus: false` suppresses focus. Disabled state suppresses focus but an explicit API call can still change display mode.
 
@@ -657,10 +668,17 @@ Only recognized YouTube/YouTube No-Cookie and Vimeo input shapes become fixed HT
 
 ```js
 editor.insertTable(3, 4);
+editor.insertTable(3, 4, {
+  caption: "Weekly scores",
+  headerRow: true,
+  headerColumn: true,
+});
 await editor.insertTable();
 ```
 
-Dimensions must be integers between 1 and configured maxima. Current insertion emits a `<table><tbody>` grid followed by an empty paragraph.
+Dimensions include any headers and must be integers between 1 and the configured maxima. The optional third argument (`TableOptions`) accepts a plain-text `caption` and booleans `headerRow` and `headerColumn`. They default to an empty caption and no headers. The dialog offers the same choices. Column headers use `<thead>` and `<th scope="col">`. Row headers use `<th scope="row">` in the body. An empty paragraph follows the table.
+
+In visual mode, Tab and Shift+Tab move between cells, including across header and body sections. Tab in the final cell adds an undoable row unless that exceeds the configured dimensions. Shift+Tab in the first cell and Tab at the growth limit allow normal focus traversal. Imported spans count toward growth limits. Column commands address physical cells, so complex merged-cell layouts may need editing in source mode.
 
 Context methods require a selected table cell and return `this` or `false`:
 
@@ -877,6 +895,9 @@ This function is intentionally **not a complete sanitizer**.
 
 - Ctrl/Cmd+F: FeatherText find/replace.
 - Ctrl/Cmd+B/I/U: bold/italic/underline.
+- Ctrl/Cmd+. applies superscript and Ctrl/Cmd+, applies subscript.
+- Ctrl/Cmd+Shift+7 toggles a numbered list and Ctrl/Cmd+Shift+8 toggles a bullet list.
+- Tab and Shift+Tab move between cells in an editable table.
 - Ctrl/Cmd+K: link dialog.
 - Ctrl/Cmd+Z: undo; Shift+Ctrl/Cmd+Z: redo.
 - Ctrl/Cmd+Y: redo.
@@ -894,6 +915,7 @@ This function is intentionally **not a complete sanitizer**.
 
 ### Toolbars and dialogs
 
+- Alt+F10 focuses the first visible enabled control on the current toolbar. Escape returns to the editing surface and restores the visual selection.
 - Left/Right Arrow: previous/next enabled toolbar control with wraparound.
 - Home/End: first/last enabled toolbar control.
 - Escape: close standard/find dialogs.

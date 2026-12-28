@@ -415,6 +415,93 @@ test("clearing from a pending-state listener cancels the upcoming write", async 
   }
 });
 
+test("edits from a pending listener share one cancellable debounce timer", async () => {
+  const fixture = installDom();
+  try {
+    const storage = memoryStorage();
+    const editor = new FeatherText("#editor", {
+      autosave: { debounce: 10, storage },
+    });
+    const states = [];
+    editor.on("autosavestate", ({ state }) => {
+      states.push(state);
+      if (states.length === 1) editor.setHTML("nested edit");
+    });
+
+    editor.setHTML("first edit").setHTML("last edit").clearSavedDraft();
+    await wait(20);
+    assert.equal(storage.calls.set, 0);
+    assert.deepEqual(states, ["pending", "cleared"]);
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("editing dismisses a stale restore prompt and keeps the new content", () => {
+  const fixture = installDom();
+  try {
+    const storage = memoryStorage({ article: draft("old draft") });
+    const editor = new FeatherText("#editor", {
+      autosave: { key: "article", storage, restore: true, debounce: 0 },
+    });
+    const prompt = editor.dialogs.active.dialog;
+    editor.setHTML("new content");
+    assert.equal(prompt.isConnected, false);
+    assert.equal(editor.getHTML(), "new content");
+    assert.equal(JSON.parse(storage.values.get("article")).html, "new content");
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("clearing a prompt cannot erase a different draft opened by a close listener", () => {
+  const fixture = installDom();
+  try {
+    const storage = memoryStorage({ first: draft("one"), second: draft("two") });
+    const editor = new FeatherText("#editor", {
+      autosave: { key: "first", storage, restore: true },
+    });
+    const cleared = [];
+    editor.on("autosaveclear", ({ key }) => cleared.push(key));
+    editor.on("dialogclose", () => {
+      editor.off("dialogclose");
+      editor.startAutosave({ key: "second", storage, restore: true });
+    });
+    editor.clearSavedDraft();
+    assert.deepEqual([...storage.values.keys()], ["second"]);
+    assert.deepEqual(cleared, ["first"]);
+    assert.equal(editor.autosaveState, "available");
+    assert.ok(editor.dialogs.active?.dialog.isConnected);
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("switching documents during a mode change cancels the old restore", async () => {
+  const fixture = installDom();
+  try {
+    const storage = memoryStorage({ first: draft("old source", "source") });
+    const editor = new FeatherText("#editor", {
+      autosave: { key: "first", storage, restore: true },
+    });
+    editor.on("sourcechange", () => {
+      editor.startAutosave({ key: "second", storage, debounce: 0 });
+      editor.setHTML("new document");
+    });
+    editor.dialogs.active.dialog.querySelector(".feather-dialog-confirm").click();
+    await wait(0);
+    assert.equal(editor.getHTML(), "new document");
+    assert.equal(editor.autosaveState, "saved");
+    assert.equal(JSON.parse(storage.values.get("second")).html, "new document");
+    editor.destroy();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test("autosave persists a source-mode-only change without adding history", () => {
   const fixture = installDom();
   try {

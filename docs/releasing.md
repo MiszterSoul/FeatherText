@@ -1,11 +1,11 @@
 # Releasing FeatherText
 
-This runbook applies to the current `0.3.x` release line.
+This runbook applies to the current `0.4.x` release line.
 
 Current source metadata:
 
 - package: `@misztersoul/feathertext`;
-- version: `0.3.3`;
+- version: `0.4.0`;
 - public access: enabled in `publishConfig`;
 - canonical branch: `main`;
 - release tags: stable `vX.Y.Z` tags only.
@@ -41,7 +41,7 @@ Before creating a release, also verify:
 - no unresolved release-blocking issue;
 - CodeQL has no open high or critical alert on `main`;
 - `package.json`, `package-lock.json`, and `.release-please-manifest.json` contain the same version;
-- the README CDN examples contain the same version;
+- the README CDN examples, GitHub tarball URL and browser ZIP URL contain the same version in every path and filename;
 - the target npm version does not already exist.
 
 ## Release preparation
@@ -57,6 +57,21 @@ The managed README marker is:
 ```
 
 Keep the marker adjacent to the visible version value. Do not duplicate it or move it away from the value Release Please updates.
+
+## Release downloads
+
+After the checks pass, build the release archives from the same commit. The npm tarball contains all 11 package files. The browser ZIP uses the allowlist in the generated build manifest. On a Linux host with `zip` installed, use a fresh output directory for each release.
+
+```bash
+version=$(node -p 'require("./package.json").version')
+out=$(mktemp -d)
+npm pack --ignore-scripts --pack-destination "$out"
+node -p 'require("./dist/build-manifest.json").releaseZipFiles.join("\n")' |
+  zip -q -X -9 "$out/feathertext-$version.zip" -@
+(cd "$out" && sha256sum *.tgz *.zip > SHA256SUMS)
+```
+
+Attach the tarball, browser ZIP and checksums to the GitHub release. When including the browser benchmark report, add its digest to `SHA256SUMS`. Verify the downloaded archives before announcing the release.
 
 ## Publishing
 

@@ -34,13 +34,37 @@ const cssTokens = /(?<com>\/\*[\s\S]*?(?:\*\/|$))|(?<str>"(?:[^"\\]|\\.)*"|'(?:[
 export function highlightSourceText(overlay, source, language) {
   const doc = overlay.ownerDocument;
   const fragment = doc.createDocumentFragment();
+  // Most edits only change a text node or the value of one token. Reuse
+  // matching nodes until the token structure changes, then rebuild the tail.
+  let current = overlay.firstChild;
+  const removeTail = () => {
+    const tail = doc.createRange();
+    tail.setStartBefore(current);
+    tail.setEnd(overlay, overlay.childNodes.length);
+    tail.deleteContents();
+    current = null;
+  };
+  const append = (value, type) => {
+    const className = type && "tok-" + type;
+    if (current && current.className === className) {
+      const node = type ? current.firstChild : current;
+      if (node.data !== value) node.data = value;
+      current = current.nextSibling;
+      return;
+    }
+    if (current) removeTail();
+    if (!type) fragment.append(value);
+    else {
+      const span = doc.createElement("span");
+      span.className = className;
+      span.textContent = value;
+      fragment.appendChild(span);
+    }
+  };
   let offset = 0;
   const emit = (type, start, end) => {
-    if (start > offset) fragment.append(source.slice(offset, start));
-    const span = doc.createElement("span");
-    span.className = "tok-" + type;
-    span.textContent = source.slice(start, end);
-    fragment.appendChild(span);
+    if (start > offset) append(source.slice(offset, start));
+    append(source.slice(start, end), type);
     offset = end;
   };
 
@@ -59,6 +83,7 @@ export function highlightSourceText(overlay, source, language) {
       emit(type, match.index, end);
     }
   }
-  if (offset < source.length) fragment.append(source.slice(offset));
-  overlay.replaceChildren(fragment);
+  if (offset < source.length) append(source.slice(offset));
+  if (current) removeTail();
+  if (fragment.firstChild) overlay.appendChild(fragment);
 }

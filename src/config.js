@@ -3,167 +3,91 @@ import { normalizeLanguage } from "./i18n.js";
 export const PROJECT_URL = "https://github.com/MiszterSoul/FeatherText";
 export const SUPPORT_URL = "https://buymeacoffee.com/devpeter";
 
+function theme(bg, panel, border, accent, text, muted, hover, shadow) {
+  return Object.freeze({ bg, panel, border, accent, text, muted, hover, shadow });
+}
+
 export const themes = Object.freeze({
-  dark: Object.freeze({
-    bg: "#0f1115",
-    panel: "#151922",
-    border: "#222938",
-    accent: "#6ea8fe",
-    text: "#e6e9ef",
-    muted: "#98a2b3",
-    hover: "#1a2030",
-    shadow: "0 6px 24px rgba(0, 0, 0, 0.25)",
-  }),
-  light: Object.freeze({
-    bg: "#ffffff",
-    panel: "#f8f9fa",
-    border: "#dee2e6",
-    accent: "#0d6efd",
-    text: "#212529",
-    muted: "#626b74",
-    hover: "#e9ecef",
-    shadow: "0 6px 24px rgba(0, 0, 0, 0.08)",
-  }),
-  ocean: Object.freeze({
-    bg: "#0a192f",
-    panel: "#112240",
-    border: "#233554",
-    accent: "#64ffda",
-    text: "#ccd6f6",
-    muted: "#8892b0",
-    hover: "#172a45",
-    shadow: "0 6px 24px rgba(0, 0, 0, 0.3)",
-  }),
-  forest: Object.freeze({
-    bg: "#0d1117",
-    panel: "#161b22",
-    border: "#30363d",
-    accent: "#58a6ff",
-    text: "#c9d1d9",
-    muted: "#8b949e",
-    hover: "#1f2428",
-    shadow: "0 10px 40px rgba(0, 0, 0, 0.3)",
-  }),
-  "dark-b": Object.freeze({
-    bg: "#0c0f14",
-    panel: "#111624",
-    border: "#1e2636",
-    accent: "#8ab4ff",
-    text: "#eff3ff",
-    muted: "#a6b1c2",
-    hover: "#182137",
-    shadow: "0 10px 40px rgba(0, 0, 0, 0.35)",
-  }),
-  aurora: Object.freeze({
-    bg: "#08131b",
-    panel: "#102330",
-    border: "#1f4350",
-    accent: "#58f0d0",
-    text: "#dcfbff",
-    muted: "#8ec8cf",
-    hover: "#173545",
-    shadow: "0 12px 34px rgba(2, 10, 14, 0.38)",
-  }),
-  dawn: Object.freeze({
-    bg: "#fff7ee",
-    panel: "#fffdf8",
-    border: "#eedbc6",
-    accent: "#c76b32",
-    text: "#412514",
-    muted: "#8f6c58",
-    hover: "#fbe7d4",
-    shadow: "0 12px 32px rgba(141, 97, 67, 0.18)",
-  }),
-  rose: Object.freeze({
-    bg: "#1d1118",
-    panel: "#271620",
-    border: "#4c2d3f",
-    accent: "#ff79b3",
-    text: "#fde8f4",
-    muted: "#ca9db5",
-    hover: "#341d2a",
-    shadow: "0 12px 34px rgba(27, 11, 20, 0.42)",
-  }),
-  graphite: Object.freeze({
-    bg: "#13161b",
-    panel: "#1b2027",
-    border: "#303844",
-    accent: "#d4ff5a",
-    text: "#f6f8fb",
-    muted: "#9fa8b8",
-    hover: "#242b34",
-    shadow: "0 12px 32px rgba(6, 7, 10, 0.36)",
-  }),
-  canyon: Object.freeze({
-    bg: "#20140f",
-    panel: "#2b1d16",
-    border: "#5b3a2b",
-    accent: "#ffb067",
-    text: "#fff1e6",
-    muted: "#d5ab90",
-    hover: "#38261e",
-    shadow: "0 14px 36px rgba(20, 9, 5, 0.42)",
-  }),
-  midnight: Object.freeze({
-    bg: "#0b1020",
-    panel: "#131a2e",
-    border: "#2b3760",
-    accent: "#9d8cff",
-    text: "#f1efff",
-    muted: "#a9b1cf",
-    hover: "#1c2642",
-    shadow: "0 14px 38px rgba(4, 7, 18, 0.46)",
-  }),
-  solarized: Object.freeze({
-    bg: "#002b36",
-    panel: "#073642",
-    border: "#586e75",
-    accent: "#d6a900",
-    text: "#eee8d5",
-    muted: "#a7b7b7",
-    hover: "#0d4653",
-    shadow: "0 14px 36px rgba(0, 23, 29, 0.42)",
-  }),
-  lavender: Object.freeze({
-    bg: "#f6f2ff",
-    panel: "#ffffff",
-    border: "#d9ccef",
-    accent: "#6941c6",
-    text: "#2d2440",
-    muted: "#6f6282",
-    hover: "#eee7fb",
-    shadow: "0 12px 30px rgba(85, 61, 128, 0.16)",
-  }),
-  mint: Object.freeze({
-    bg: "#effaf5",
-    panel: "#ffffff",
-    border: "#b8decf",
-    accent: "#087a55",
-    text: "#153d30",
-    muted: "#56766b",
-    hover: "#dcf3e9",
-    shadow: "0 12px 30px rgba(29, 103, 77, 0.16)",
-  }),
-  ember: Object.freeze({
-    bg: "#21120e",
-    panel: "#2d1812",
-    border: "#5e3327",
-    accent: "#ff9a62",
-    text: "#fff0e8",
-    muted: "#d3a18f",
-    hover: "#3b2119",
-    shadow: "0 14px 38px rgba(22, 8, 4, 0.46)",
-  }),
-  "high-contrast": Object.freeze({
-    bg: "#000000",
-    panel: "#000000",
-    border: "#ffffff",
-    accent: "#00ffff",
-    text: "#ffffff",
-    muted: "#e6e6e6",
-    hover: "#262626",
-    shadow: "0 0 0 2px currentColor",
-  }),
+  dark: theme(
+    "#0f1115", "#151922", "#222938", "#6ea8fe",
+    "#e6e9ef", "#98a2b3", "#1a2030",
+    "0 6px 24px rgba(0, 0, 0, 0.25)",
+  ),
+  light: theme(
+    "#ffffff", "#f8f9fa", "#dee2e6", "#0d6efd",
+    "#212529", "#626b74", "#e9ecef",
+    "0 6px 24px rgba(0, 0, 0, 0.08)",
+  ),
+  ocean: theme(
+    "#0a192f", "#112240", "#233554", "#64ffda",
+    "#ccd6f6", "#8892b0", "#172a45",
+    "0 6px 24px rgba(0, 0, 0, 0.3)",
+  ),
+  forest: theme(
+    "#0d1117", "#161b22", "#30363d", "#58a6ff",
+    "#c9d1d9", "#8b949e", "#1f2428",
+    "0 10px 40px rgba(0, 0, 0, 0.3)",
+  ),
+  "dark-b": theme(
+    "#0c0f14", "#111624", "#1e2636", "#8ab4ff",
+    "#eff3ff", "#a6b1c2", "#182137",
+    "0 10px 40px rgba(0, 0, 0, 0.35)",
+  ),
+  aurora: theme(
+    "#08131b", "#102330", "#1f4350", "#58f0d0",
+    "#dcfbff", "#8ec8cf", "#173545",
+    "0 12px 34px rgba(2, 10, 14, 0.38)",
+  ),
+  dawn: theme(
+    "#fff7ee", "#fffdf8", "#eedbc6", "#c76b32",
+    "#412514", "#8f6c58", "#fbe7d4",
+    "0 12px 32px rgba(141, 97, 67, 0.18)",
+  ),
+  rose: theme(
+    "#1d1118", "#271620", "#4c2d3f", "#ff79b3",
+    "#fde8f4", "#ca9db5", "#341d2a",
+    "0 12px 34px rgba(27, 11, 20, 0.42)",
+  ),
+  graphite: theme(
+    "#13161b", "#1b2027", "#303844", "#d4ff5a",
+    "#f6f8fb", "#9fa8b8", "#242b34",
+    "0 12px 32px rgba(6, 7, 10, 0.36)",
+  ),
+  canyon: theme(
+    "#20140f", "#2b1d16", "#5b3a2b", "#ffb067",
+    "#fff1e6", "#d5ab90", "#38261e",
+    "0 14px 36px rgba(20, 9, 5, 0.42)",
+  ),
+  midnight: theme(
+    "#0b1020", "#131a2e", "#2b3760", "#9d8cff",
+    "#f1efff", "#a9b1cf", "#1c2642",
+    "0 14px 38px rgba(4, 7, 18, 0.46)",
+  ),
+  solarized: theme(
+    "#002b36", "#073642", "#586e75", "#d6a900",
+    "#eee8d5", "#a7b7b7", "#0d4653",
+    "0 14px 36px rgba(0, 23, 29, 0.42)",
+  ),
+  lavender: theme(
+    "#f6f2ff", "#ffffff", "#d9ccef", "#6941c6",
+    "#2d2440", "#6f6282", "#eee7fb",
+    "0 12px 30px rgba(85, 61, 128, 0.16)",
+  ),
+  mint: theme(
+    "#effaf5", "#ffffff", "#b8decf", "#087a55",
+    "#153d30", "#56766b", "#dcf3e9",
+    "0 12px 30px rgba(29, 103, 77, 0.16)",
+  ),
+  ember: theme(
+    "#21120e", "#2d1812", "#5e3327", "#ff9a62",
+    "#fff0e8", "#d3a18f", "#3b2119",
+    "0 14px 38px rgba(22, 8, 4, 0.46)",
+  ),
+  "high-contrast": theme(
+    "#000000", "#000000", "#ffffff", "#00ffff",
+    "#ffffff", "#e6e6e6", "#262626",
+    "0 0 0 2px currentColor",
+  ),
 });
 
 const defaultToolbar = [
@@ -209,6 +133,15 @@ const defaultToolbar = [
   "paste",
 ];
 
+const permanentStatus = {
+  wordCount: true,
+  charCount: true,
+  attribution: true,
+  supportLink: true,
+  projectUrl: PROJECT_URL,
+  supportUrl: SUPPORT_URL,
+};
+
 export const defaultConfig = Object.freeze({
   theme: "dark",
   language: "en",
@@ -218,8 +151,7 @@ export const defaultConfig = Object.freeze({
   placeholder: "Start typing...",
   autosave: false,
   autosaveInterval: 30000,
-  wordCount: true,
-  charCount: true,
+  ...permanentStatus,
   maxLength: null,
   height: "auto",
   minHeight: 220,
@@ -260,6 +192,7 @@ export const defaultConfig = Object.freeze({
   countDebounceMs: 200,
   pasteMode: "auto",
   pasteFilter: null,
+  linkOnPaste: false,
   sourceTabSize: 4,
   sourceRows: 10,
   sourceWrapLines: false,
@@ -273,50 +206,34 @@ export const defaultConfig = Object.freeze({
   themeTransitions: false,
   readOnly: false,
   disabled: false,
-  attribution: true,
-  supportLink: true,
-  projectUrl: PROJECT_URL,
-  supportUrl: SUPPORT_URL,
   imageUpload: null,
   tableMaxRows: 20,
   tableMaxColumns: 20,
   plugins: Object.freeze([]),
 });
 
-const ARRAY_KEYS = new Set([
-  "toolbar",
-  "headings",
-  "fonts",
-  "fontSizes",
-  "plugins",
-]);
-
-function cloneConfigValue(key, value) {
-  if (ARRAY_KEYS.has(key)) return Array.isArray(value) ? [...value] : [];
-  if (
-    (key === "theme" || key === "autosave") &&
-    value &&
-    typeof value === "object"
-  )
-    return { ...value };
-  return value;
-}
+const ARRAY_KEYS = Object.keys(defaultConfig).filter((key) =>
+  Array.isArray(defaultConfig[key]),
+);
 
 export function createConfig(overrides = {}, base = defaultConfig) {
-  const result = {};
-  for (const [key, value] of Object.entries(base))
-    result[key] = cloneConfigValue(key, value);
-  if (overrides && typeof overrides === "object") {
-    for (const [key, value] of Object.entries(overrides))
-      result[key] = cloneConfigValue(key, value);
+  const result = {
+    ...base,
+    ...(typeof overrides === "object" ? overrides : {}),
+    ...permanentStatus,
+  };
+  for (const key of ARRAY_KEYS) {
+    if (!Object.hasOwn(result, key)) continue;
+    const value = result[key];
+    result[key] = Array.isArray(value) ? [...value] : [];
+  }
+  for (const key of ["theme", "autosave"]) {
+    const value = result[key];
+    if (value && typeof value === "object") result[key] = { ...value };
   }
   result.language = normalizeLanguage(result.language);
-  result.wordCount = true;
-  result.charCount = true;
-  result.attribution = true;
-  result.supportLink = true;
-  result.projectUrl = PROJECT_URL;
-  result.supportUrl = SUPPORT_URL;
+  result.fancy = result.fancy === true;
+  result.linkOnPaste = result.linkOnPaste === true;
   return result;
 }
 
