@@ -147,6 +147,8 @@ for (const fileName of await readdir(DIST_DIR)) {
   if ((await stat(filePath)).isFile()) await chmod(filePath, 0o644);
 }
 
-const finalNames = (await readdir(DIST_DIR)).sort(compareFileNames);
-console.log(`Built ${finalNames.length} deterministic artifacts in dist/`);
-for (const fileName of finalNames) console.log(`  ${fileName}`);
+// Keep stdout available for npm pack --json during the prepack hook.
+if (process.env.npm_config_json !== "true") {
+  const names = Object.keys(artifacts).concat("build-manifest.json").sort(compareFileNames);
+  console.log(`Built ${names.length} deterministic artifacts in dist/\n  ${names.join("\n  ")}`);
+}
