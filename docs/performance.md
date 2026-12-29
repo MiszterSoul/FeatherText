@@ -2,36 +2,36 @@
 
 ## 0.4.0 compared with 0.3.3
 
-The combined minified browser assets shrank from 139,665 to 126,004 bytes (9.8%). With gzip enabled, they shrank from 39,305 to 38,417 bytes (2.3%). Both releases have zero runtime dependencies.
+The combined minified browser assets shrank from 139,665 to 126,036 bytes (9.8%). With gzip enabled, they shrank from 39,305 to 38,416 bytes (2.3%). Both releases have zero runtime dependencies.
 
 | Bytes | 0.3.3 | 0.4.0 |
 | --- | ---: | ---: |
-| Minified JavaScript | 118,880 | 109,246 |
-| JavaScript, gzip level 9 | 34,327 | 34,204 |
+| Minified JavaScript | 118,880 | 109,278 |
+| JavaScript, gzip level 9 | 34,327 | 34,203 |
 | Minified CSS | 20,785 | 16,758 |
 | CSS, gzip level 9 | 4,978 | 4,213 |
-| npm tarball, 11 files | 181,029 | 164,664 |
+| npm tarball, 11 files | 181,029 | 164,665 |
 
 Both builds used Node.js 24.24.0, npm 11.21.3 and esbuild 0.28.1 on Linux x64. The locally packed 0.3.3 archive matched the SHA-256 digest of the [previous release](https://github.com/MiszterSoul/FeatherText/releases/tag/v0.3.3). Run `npm run build`, `node scripts/check-size.mjs --json` and `npm pack --ignore-scripts --json` to reproduce the measurements.
 
 ### Headless browser timings
 
-Each cell gives the median duration in milliseconds, **0.3.3 → 0.4.0**. Each browser ran both builds in alternating order at 1280 × 840 with two warm-ups and 21 measured samples per build. The [raw measurements](https://github.com/MiszterSoul/FeatherText/releases/download/v0.4.0/benchmarks-0.4.0.json) include the nearest-rank p95 for each operation. WebKit reported a zero median for cached search navigation, shown as <1 ms due to timer resolution.
+Each cell gives the median duration in milliseconds, **0.3.3 → 0.4.0**. Each browser ran both builds in alternating order at 1280 × 840 with two warm-ups and 21 measured samples per build. The [raw measurements](https://github.com/MiszterSoul/FeatherText/releases/download/v0.4.0/benchmarks-0.4.0.json) include the nearest-rank p95 for each operation. Values below timer resolution appear as <1 ms.
 
 | Operation | Chromium 151 | Firefox 153 | WebKit 26.5 |
 | --- | ---: | ---: | ---: |
-| Initialize 10 empty editors | 37 → 26.2 | 74 → 46 | 91 → 47 |
-| Switch 10 editors to Ocean | 18.9 → 7.5 | 19 → 9 | 45 → 25 |
-| Dispatch 50 edits in 500 paragraphs | 17.3 → 10.8 | 14 → 8 | 16 → 10 |
-| Advance through 30 matches after the first search | 59.1 → 0.4 | 30 → 4 | 14 → <1 |
-| Replace 4,000 matches in one text node | 72 → 2.1 | 246 → 2 | 73 → 2 |
-| Open source view | 65.1 → 72.3 | 72 → 74 | 180 → 146 |
-| Edit one word and update highlighting | 63.3 → 38.4 | 80 → 37 | 182 → 40 |
-| Apply the edited source | 36.8 → 37 | 50 → 48 | 103 → 102 |
+| Initialize 10 empty editors | 36.4 → 25 | 72 → 44 | 93 → 57 |
+| Switch 10 editors to Ocean | 18.3 → 7 | 18 → 8 | 45 → 27 |
+| Dispatch 50 edits in 500 paragraphs | 17.1 → 10.6 | 14 → 8 | 17 → 10 |
+| Advance through 30 matches after the first search | 57.1 → 0.4 | 30 → 4 | 14 → <1 |
+| Replace 4,000 matches in one text node | 76.6 → 2.1 | 249 → 1 | 74 → 2 |
+| Open source view | 62.8 → 73 | 71 → 69 | 179 → 145 |
+| Edit one word and update highlighting | 73.3 → 36.6 | 79 → 35 | 182 → 40 |
+| Apply the edited source | 36.3 → 36.7 | 48 → 47 | 102 → 102 |
 
 Search reuses the text index and matches while the document remains unchanged. Replace All updates each affected node once. The repeated-word fixture benefits especially from batching. Matches across many different elements can take longer.
 
-The source fixture has 2,000 HTML paragraphs. Updating the highlighted buffer after an edit was faster on all three engines. Opening it for the first time took 7.2 ms longer in Chromium and 2 ms longer in Firefox. WebKit opened it 34 ms faster. Closing times changed little.
+Updating the highlighted buffer after an edit was faster on all three engines. Opening the 2,000-paragraph source fixture took 10.2 ms longer in Chromium, 2 ms less in Firefox, and 34 ms less in WebKit.
 
 The [benchmark](../benchmark/browser.mjs) measures synchronous script and layout. Its synthetic input loop excludes deferred counters and history. It measures neither painting nor physical keyboard latency, and timings vary with hardware and load.
 

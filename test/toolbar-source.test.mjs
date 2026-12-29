@@ -134,3 +134,24 @@ test("source highlighting reuses unchanged tokens and discards a changed tail", 
   highlight("");
   assert.equal(overlay.childNodes.length, 0);
 });
+
+test("reused highlight tokens display markup as text and repair unexpected elements", (t) => {
+  const { editor, document } = setup(t, { startInSource: true });
+  const { source, codeOverlay } = editor;
+  const highlight = (value) => {
+    source.value = value;
+    editor.highlightSource();
+    assert.equal(codeOverlay.textContent, value);
+    assert.equal(codeOverlay.querySelector(":not(span)"), null);
+  };
+  highlight('<!-- before -->');
+  const comment = codeOverlay.firstChild;
+  highlight('<!-- <strong>after</strong> -->');
+  assert.equal(codeOverlay.firstChild, comment);
+  assert.equal(comment.childElementCount, 0);
+  const wrong = document.createElement("div");
+  wrong.className = "tok-com";
+  comment.replaceWith(wrong);
+  highlight('<!-- <em>literal</em> -->');
+  assert.equal(codeOverlay.firstChild.localName, "span");
+});

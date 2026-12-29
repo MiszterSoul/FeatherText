@@ -46,9 +46,10 @@ export function highlightSourceText(overlay, source, language) {
   };
   const append = (value, type) => {
     const className = type && "tok-" + type;
-    if (current && current.className === className) {
-      const node = type ? current.firstChild : current;
-      if (node.data !== value) node.data = value;
+    if (current && (type
+      ? current.localName === "span" && current.className === className
+      : current.nodeType === 3)) {
+      if (current.textContent !== value) current.textContent = value;
       current = current.nextSibling;
       return;
     }

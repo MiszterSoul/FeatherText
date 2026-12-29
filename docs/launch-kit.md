@@ -11,8 +11,8 @@ Use this section as the source of truth when adapting any copy below.
 | Short description (233 characters) | `FeatherText is a lightweight, dependency-free rich-text editor for plain JavaScript projects. It enhances textareas with a configurable toolbar, 16 built-in themes, visual and source modes, counters, history, and an HTML-focused API.` |
 | Runtime dependencies               | None declared in `package.json`; do not imply that build or development tooling has no dependencies.                                                                                                                                        |
 | Current build size                 | 33.40 KiB JavaScript gzip and 4.11 KiB CSS gzip. State both assets and compression explicitly; do not combine them into a single package-size number.                                                                                       |
-| Current automated evidence         | 146 unit tests, 190 end-to-end runs across five browser profiles, 14 axe scans and two keyboard checks.                                                                                                                                  |
-| Validated package artifact         | Exact 164,664-byte npm tarball containing 11 files; this local artifact is not evidence of npm publication.                                                                                                                                 |
+| Current automated evidence         | 147 unit tests, 190 end-to-end runs across five browser profiles, 14 axe scans and two keyboard checks.                                                                                                                                  |
+| Validated package artifact         | Exact 164,665-byte npm tarball containing 11 files; this local artifact is not evidence of npm publication.                                                                                                                                 |
 | License/status                     | MIT; pre-1.0; package metadata version `0.4.0`.                                                                                                                                                                                             |
 | Release/registry status            | Source is configured for public `@misztersoul/feathertext` publication. Do not claim an npm version is available until the exact registry result is verified.                                                                               |
 | Live site                          | <https://misztersoul.github.io/FeatherText/>                                                                                                                                                                                                |
@@ -179,7 +179,7 @@ package.json declares no runtime dependencies. The repository does use developme
 **How large is it?**
 
 ```text
-The current minified build measures 33.40 KiB for JavaScript gzip and 4.11 KiB for CSS gzip. Those are separate compressed assets; the validated npm tarball is exactly 164,664 bytes and 11 files, not a network-transfer benchmark or evidence of publication.
+The current minified build measures 33.40 KiB for JavaScript gzip and 4.11 KiB for CSS gzip. Those are separate compressed assets; the validated npm tarball is exactly 164,665 bytes and 11 files, not a network-transfer benchmark or evidence of publication.
 ```
 
 **Does it sanitize HTML?**
